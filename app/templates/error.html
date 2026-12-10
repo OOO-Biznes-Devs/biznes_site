@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} | {{ settings.site_name }}{% endblock %}
+{% block content %}
+<h1>{{ title }}</h1>
+{% if message %}<p>{{ message }}</p>{% else %}<p>Можливо, товар більше не продається. <a href="/">Перейти до каталогу</a></p>{% endif %}
+{% endblock %}

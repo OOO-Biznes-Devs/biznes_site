@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}{{ settings.site_name }} — філамент для 3D-друку{% endblock %}</title>
+<meta name="description" content="{% block description %}Філамент PETG, PLA, TPU та аксесуари для 3D-друку. Доставка Новою Поштою по всій Україні.{% endblock %}">
+{% if noindex %}<meta name="robots" content="noindex, follow">{% endif %}
+<link rel="canonical" href="{{ canonical }}">
+<meta property="og:site_name" content="{{ settings.site_name }}">
+<meta property="og:title" content="{{ self.title() }}">
+<meta property="og:description" content="{{ self.description() }}">
+<meta property="og:url" content="{{ canonical }}">
+<meta property="og:locale" content="uk_UA">
+{% block og %}<meta property="og:type" content="website">{% endblock %}
+<link rel="stylesheet" href="/static/css/app.css?v={{ static_v }}">
+<link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
+{% block head %}{% endblock %}
+</head>
+<body>
+<header class="header">
+  <div class="wrap header__row">
+    <a class="logo" href="/">{{ settings.site_name }}</a>
+    <form class="search" action="/search" method="get" role="search">
+      <input type="search" name="q" placeholder="Пошук: PETG чорний, Sunlu…" value="{{ q|default('') }}" aria-label="Пошук">
+    </form>
+    <nav class="header__links">
+      <a href="/account">{{ account.display_name if account else "Увійти" }}</a>
+      <a class="cart-link" href="/cart">Кошик{% if cart_count %} <span class="badge">{{ cart_count }}</span>{% endif %}</a>
+    </nav>
+  </div>
+  <nav class="wrap catnav" aria-label="Категорії">
+    {% for c in nav_categories %}<a href="/catalog/{{ c.slug }}"{% if category is defined and category.id == c.id %} aria-current="page"{% endif %}>{{ c.name }}</a>{% endfor %}
+    <a href="/delivery-payment">Оплата і доставка</a>
+  </nav>
+</header>
+<main class="wrap">
+  {% for f in flashes %}<div class="flash flash--{{ f.kind }}" role="status">{{ f.text }}</div>{% endfor %}
+  {% block content %}{% endblock %}
+</main>
+<footer class="footer">
+  <div class="wrap footer__row">
+    <div>© {{ settings.site_name }}. Оплата на рахунок ФОП або післяплата. Доставка Новою Поштою.</div>
+    <div>
+      {% if settings.seller_phone %}<a href="tel:{{ settings.seller_phone }}">{{ settings.seller_phone }}</a> · {% endif %}
+      <a href="/delivery-payment">Оплата і доставка</a> · <a href="/privacy">Політика конфіденційності</a>
+    </div>
+  </div>
+</footer>
+{% block scripts %}{% endblock %}
+</body>
+</html>

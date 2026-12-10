@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}{{ product.name }}{% if variant.color_name %} {{ variant.color_name }}{% endif %} — {{ price|money }} грн | {{ settings.site_name }}{% endblock %}
+{% block description %}{{ (product.description or (product.name ~ ' ' ~ variant.color_name ~ ' ' ~ variant.options_label ~ '. ' ~ avail.label ~ '. Доставка Новою Поштою.'))|truncate(160) }}{% endblock %}
+{% block og %}<meta property="og:type" content="product">{% if image %}<meta property="og:image" content="{{ image }}">{% endif %}{% endblock %}
+{% block head %}<script type="application/ld+json">{{ json_ld|safe }}</script>{% endblock %}
+{% block content %}
+<nav class="crumbs small"><a href="/">Головна</a> / <a href="/catalog/{{ product.category.slug }}">{{ product.category.name }}</a> / {{ product.name }}</nav>
+<div class="product">
+  <div class="product__img">
+    {% if image %}<img src="{{ image }}" alt="{{ product.name }} {{ variant.color_name }}" width="560" height="560">
+    {% else %}<span class="card__placeholder big" style="background:{{ variant.color_hex or '#ddd' }}"></span>{% endif %}
+  </div>
+  <div class="product__info">
+    {% if product.brand %}<div class="muted">{{ product.brand.name }}</div>{% endif %}
+    <h1>{{ product.name }}{% if variant.color_name %} {{ variant.color_name }}{% endif %}</h1>
+    <div class="muted small">Артикул: {{ variant.sku }}{% if variant.options_label %} · {{ variant.options_label }}{% endif %}</div>
+
+    {% for group, choices in options.items() %}
+    <div class="options">
+      <div class="options__name">{{ group }}</div>
+      {% for c in choices %}
+      <a class="chip{% if c.selected %} chip--on{% endif %}{% if not c.available %} chip--off{% endif %}" href="?sku={{ c.sku }}" rel="nofollow"{% if c.selected %} aria-current="true"{% endif %}>
+        {% if c.hex %}<span class="dot" style="background:{{ c.hex }}"></span>{% endif %}{{ c.label }}</a>
+      {% endfor %}
+    </div>
+    {% endfor %}
+
+    <div class="buy">
+      <div class="price big">{{ price|money }} грн</div>
+      {% if price != retail_price %}<div class="small muted">Роздрібна ціна: <s>{{ retail_price|money }} грн</s> — ваша ціна для облікового запису</div>{% endif %}
+      <div class="stock stock--{{ avail.status }}">Склад «Основний»: {{ avail.label }}</div>
+      {% if avail.status == 'preorder' %}<p class="small">Товар під замовлення: термін поставки уточнить менеджер після оформлення.</p>{% endif %}
+      {% if avail.can_buy %}
+      <form method="post" action="/cart/add" class="buy__form">
+        <input type="hidden" name="csrf_token" value="{{ csrf }}">
+        <input type="hidden" name="variant_id" value="{{ variant.id }}">
+        <input type="hidden" name="next" value="/product/{{ product.slug }}?sku={{ variant.sku }}">
+        <label class="qty">Кількість <input type="number" name="qty" value="1" min="1" {% if avail.status == 'in_stock' %}max="{{ avail.available }}"{% endif %} inputmode="numeric"></label>
+        <button class="btn btn--primary">До кошика</button>
+      </form>
+      {% else %}
+      <form method="post" action="/subscribe" class="subscribe">
+        <input type="hidden" name="csrf_token" value="{{ csrf }}">
+        <input type="hidden" name="variant_id" value="{{ variant.id }}">
+        <label>Повідомити про появу
+          <input name="contact" required maxlength="120" placeholder="Телефон, email або @telegram" value="{{ account.phone if account and account.phone else '' }}">
+        </label>
+        <button class="btn">Повідомити</button>
+      </form>
+      {% endif %}
+    </div>
+    {% if product.description %}<div class="description">{{ product.description }}</div>{% endif %}
+  </div>
+</div>
+{% endblock %}

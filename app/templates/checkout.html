@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block title %}Оформлення замовлення | {{ settings.site_name }}{% endblock %}
+{% macro field(name, label, type='text', required=true, autocomplete='', extra='') -%}
+<label class="field">{{ label }}{% if required %} *{% endif %}
+  <input type="{{ type }}" name="{{ name }}" value="{{ form.get(name, '') }}"{% if required %} required{% endif %}{% if autocomplete %} autocomplete="{{ autocomplete }}"{% endif %} {{ extra|safe }}{% if errors.get(name) %} aria-invalid="true" aria-describedby="err-{{ name }}"{% endif %}>
+  {% include "partials/field_error.html" %}
+</label>
+{%- endmacro %}
+{% block content %}
+<h1>Оформлення замовлення</h1>
+{% if not account %}<p class="small">Реєстрація не обов'язкова. <a href="/account/login">Увійдіть</a>, якщо у вас є обліковий запис з оптовими цінами або знижкою.</p>{% endif %}
+<div class="checkout">
+<form method="post" action="/checkout" id="checkout" novalidate>
+  <input type="hidden" name="csrf_token" value="{{ csrf }}">
+  <fieldset><legend>Отримувач</legend>
+    <div class="row">
+      {{ field('last_name', 'Прізвище', autocomplete='family-name', extra='maxlength="64"') }}
+      {{ field('first_name', "Ім'я", autocomplete='given-name', extra='maxlength="64"') }}
+      {{ field('middle_name', 'По батькові', required=false, autocomplete='additional-name', extra='maxlength="64"') }}
+    </div>
+    <div class="row">
+      {{ field('phone', 'Телефон', type='tel', autocomplete='tel', extra='placeholder="067 123 45 67" inputmode="tel"') }}
+      {{ field('email', 'Email', type='email', required=false, autocomplete='email') }}
+    </div>
+  </fieldset>
+
+  <fieldset><legend>Доставка Новою Поштою</legend>
+    <div class="ac" data-ac="city">
+      <label class="field">Місто *
+        <input type="text" id="np-city" name="np_city_name" value="{{ form.get('np_city_name', '') }}" autocomplete="off" placeholder="Почніть вводити назву" role="combobox" aria-expanded="false" aria-controls="np-city-list" required>
+      </label>
+      <ul class="ac__list" id="np-city-list" role="listbox" hidden></ul>
+      <input type="hidden" name="np_city_ref" id="np-city-ref" value="{{ form.get('np_city_ref', '') }}">
+      {% set name = 'np_city' %}{% include "partials/field_error.html" %}
+    </div>
+    <div class="ac" data-ac="warehouse">
+      <label class="field">Відділення або поштомат *
+        <input type="text" id="np-wh" name="np_warehouse_name" value="{{ form.get('np_warehouse_name', '') }}" autocomplete="off" placeholder="Номер або адреса" role="combobox" aria-expanded="false" aria-controls="np-wh-list" required {% if not form.get('np_city_ref') %}disabled{% endif %}>
+      </label>
+      <ul class="ac__list" id="np-wh-list" role="listbox" hidden></ul>
+      <input type="hidden" name="np_warehouse_ref" id="np-wh-ref" value="{{ form.get('np_warehouse_ref', '') }}">
+      {% set name = 'np_warehouse' %}{% include "partials/field_error.html" %}
+    </div>
+    <div class="small muted" id="np-status" aria-live="polite"></div>
+  </fieldset>
+
+  <fieldset><legend>Оплата</legend>
+    {% for key, label in payment_methods.items() %}
+    <label class="radio"><input type="radio" name="payment_method" value="{{ key }}"{% if form.get('payment_method') == key %} checked{% endif %}> {{ label }}
+      {% if key == 'prepay' %}<span class="small muted d-block">Реквізити рахунку ФОП надішле менеджер після перевірки замовлення.</span>{% endif %}
+      {% if key == 'partial' %}<span class="small muted d-block">Передоплата {{ settings.partial_prepay_amount|money }} грн на рахунок ФОП, решта — при отриманні.</span>{% endif %}
+      {% if key == 'cod' %}<span class="small muted d-block">Оплата при отриманні у відділенні (комісія Нової Пошти за переказ).</span>{% endif %}
+    </label>
+    {% endfor %}
+    {% set name = 'payment_method' %}{% include "partials/field_error.html" %}
+  </fieldset>
+
+  <label class="field">Коментар до замовлення
+    <textarea name="comment" rows="3" maxlength="1000">{{ form.get('comment', '') }}</textarea>
+  </label>
+  <label class="checkbox"><input type="checkbox" name="agree" value="1"{% if form.get('agree') == '1' %} checked{% endif %}> Погоджуюсь з <a href="/privacy" target="_blank">політикою конфіденційності</a> *</label>
+  {% set name = 'agree' %}{% include "partials/field_error.html" %}
+  <p class="small muted">Неоплачене замовлення автоматично скасовується через {{ settings.order_unpaid_ttl_days }} днів.</p>
+  <button class="btn btn--primary btn--lg">Підтвердити замовлення</button>
+</form>
+
+<aside class="summary">
+  <h2>Ваше замовлення</h2>
+  <ul class="summary__list">
+  {% for line in cart.lines %}
+    <li><span>{{ line.variant.title }}{% if line.variant.options_label %} <span class="small muted">{{ line.variant.options_label }}</span>{% endif %} — {{ line.qty }} шт × {{ line.price|money }}</span><b>{{ line.total|money }} грн</b></li>
+  {% endfor %}
+  </ul>
+  <div class="summary__total">Сума: <b>{{ cart.total|money }} грн</b></div>
+  {% if cart.has_backorder %}<p class="small">Частина товарів під замовлення — менеджер уточнить терміни.</p>{% endif %}
+  <a class="small" href="/cart">Змінити кошик</a>
+</aside>
+</div>
+{% endblock %}
+{% block scripts %}<script src="/static/js/checkout.js?v={{ static_v }}" defer></script>{% endblock %}

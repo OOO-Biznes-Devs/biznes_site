@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block title %}Пошук: {{ q }} | {{ settings.site_name }}{% endblock %}
+{% block content %}
+<h1>Пошук{% if q %}: «{{ q }}»{% endif %}</h1>
+{% if cards %}<div class="grid">{% for card in cards %}{% include "partials/card.html" %}{% endfor %}</div>
+{% elif q %}<p>Нічого не знайдено.</p>{% else %}<p>Введіть щонайменше 2 символи.</p>{% endif %}
+{% endblock %}

@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Замовлення {{ order.number }} | {{ settings.site_name }}{% endblock %}
+{% block content %}
+<h1>Дякуємо! Замовлення {{ order.number }} прийнято</h1>
+<div class="done">
+  <pre class="summary-text">{{ summary }}</pre>
+  <dl class="kv">
+    <dt>Статус</dt><dd>{{ order.status_label }}</dd>
+    <dt>Отримувач</dt><dd>{{ order.recipient_last_name }} {{ order.recipient_first_name }} {{ order.recipient_middle_name }}, {{ order.recipient_phone }}</dd>
+    <dt>Доставка</dt><dd>Нова Пошта: {{ order.np_city_name }}, {{ order.np_warehouse_name }}</dd>
+    <dt>Оплата</dt><dd>{{ order.payment_label }}{% if order.payment_method == 'partial' %}: передоплата {{ order.prepay_amount|money }} грн, при отриманні {{ order.cod_amount|money }} грн{% endif %}</dd>
+  </dl>
+  <h2>Що далі</h2>
+  <ol>
+    <li>Менеджер перевірить замовлення та зв'яжеться з вами.</li>
+    {% if order.payment_method in ('prepay', 'partial') %}<li>Ви отримаєте реквізити рахунку ФОП для оплати{% if order.payment_method == 'partial' %} передоплати{% endif %}.</li>{% endif %}
+    <li>Після підтвердження оплати ми створимо накладну Нової Пошти та надішлемо вам номер ТТН.</li>
+  </ol>
+  <p class="small muted">Якщо замовлення не оплачене протягом {{ settings.order_unpaid_ttl_days }} днів, воно скасовується автоматично.</p>
+  <a class="btn" href="/">Повернутися до каталогу</a>
+</div>
+{% endblock %}
