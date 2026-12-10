@@ -25,7 +25,7 @@ class Settings(BaseSettings):
     order_number_prefix: str = "S-"
     order_number_width: int = 6
     order_unpaid_ttl_days: int = 5
-    partial_prepay_amount: Decimal = Decimal("200.00")
+    advance_amount: Decimal = Decimal("500.00")  # аванс для «Перше замовлення»
     max_line_qty: int = 999
 
     np_api_url: str = "https://api.novaposhta.ua/v2.0/json/"
@@ -34,12 +34,28 @@ class Settings(BaseSettings):
     np_cache_cities_hours: int = 24
     np_cache_warehouses_hours: int = 6
 
-    telegram_login_bot_username: str = ""
-    telegram_login_bot_token: str = ""
+    pickup_address: str = "вул. Космонавтів, 30"
+    pickup_hours: str = "щодня 9–18"
+
+    # Telegram: два бота. *_IDS — Telegram ID сотрудников через запятую.
+    tg_manager_bot_token: str = ""
+    tg_manager_ids: str = ""
+    tg_warehouse_bot_token: str = ""
+    tg_warehouse_ids: str = ""
+    tg_outbox_interval_s: float = 2.0
+    auto_cancel_interval_s: int = 600
+
+    @staticmethod
+    def _ids(raw: str) -> list[int]:
+        return [int(x) for x in raw.replace(" ", "").split(",") if x.lstrip("-").isdigit()]
 
     @property
-    def telegram_login_enabled(self) -> bool:
-        return bool(self.telegram_login_bot_username and self.telegram_login_bot_token)
+    def manager_ids(self) -> list[int]:
+        return self._ids(self.tg_manager_ids)
+
+    @property
+    def warehouse_ids(self) -> list[int]:
+        return self._ids(self.tg_warehouse_ids)
 
 
 @lru_cache

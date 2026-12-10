@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0e0e0f">
 <title>{% block title %}{{ settings.site_name }} — філамент для 3D-друку{% endblock %}</title>
 <meta name="description" content="{% block description %}Філамент PETG, PLA, TPU та аксесуари для 3D-друку. Доставка Новою Поштою по всій Україні.{% endblock %}">
 {% if noindex %}<meta name="robots" content="noindex, follow">{% endif %}
@@ -20,12 +21,11 @@
 <body>
 <header class="header">
   <div class="wrap header__row">
-    <a class="logo" href="/">{{ settings.site_name }}</a>
+    <a class="logo" href="/">{{ settings.site_name }}<span>.</span></a>
     <form class="search" action="/search" method="get" role="search">
       <input type="search" name="q" placeholder="Пошук: PETG чорний, Sunlu…" value="{{ q|default('') }}" aria-label="Пошук">
     </form>
     <nav class="header__links">
-      <a href="/account">{{ account.display_name if account else "Увійти" }}</a>
       <a class="cart-link" href="/cart">Кошик{% if cart_count %} <span class="badge">{{ cart_count }}</span>{% endif %}</a>
     </nav>
   </div>

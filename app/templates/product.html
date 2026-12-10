@@ -26,8 +26,7 @@
     {% endfor %}
 
     <div class="buy">
-      <div class="price big">{{ price|money }} грн</div>
-      {% if price != retail_price %}<div class="small muted">Роздрібна ціна: <s>{{ retail_price|money }} грн</s> — ваша ціна для облікового запису</div>{% endif %}
+      <div class="price big">{{ price|uah }}</div>
       <div class="stock stock--{{ avail.status }}">Склад «Основний»: {{ avail.label }}</div>
       {% if avail.status == 'preorder' %}<p class="small">Товар під замовлення: термін поставки уточнить менеджер після оформлення.</p>{% endif %}
       {% if avail.can_buy %}
@@ -43,7 +42,7 @@
         <input type="hidden" name="csrf_token" value="{{ csrf }}">
         <input type="hidden" name="variant_id" value="{{ variant.id }}">
         <label>Повідомити про появу
-          <input name="contact" required maxlength="120" placeholder="Телефон, email або @telegram" value="{{ account.phone if account and account.phone else '' }}">
+          <input name="contact" required maxlength="120" placeholder="Телефон, email або @telegram">
         </label>
         <button class="btn">Повідомити</button>
       </form>

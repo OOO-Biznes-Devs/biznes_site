@@ -31,6 +31,23 @@ services:
       driver: json-file
       options: { max-size: "10m", max-file: "5" }
 
+  bots:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-shop}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-shop}
+      RUN_MIGRATIONS: "0"            # миграции применяет web
+    command: ["python", "-m", "app.bots"]
+    healthcheck:
+      disable: true
+    depends_on:
+      web:
+        condition: service_started
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "5" }
+
   nginx:
     image: nginx:1.27-alpine
     restart: unless-stopped

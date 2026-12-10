@@ -1,4 +1,4 @@
-"""Оформление заказа на сайте: клиент, номер, позиции, резерв остатков."""
+"""Оформление заказа на сайте: клиент, номер, позиции, резерв, уведомление менеджеру."""
 
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -10,9 +10,9 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
-from app.models import Account, Customer, Order, OrderItem, Stock, Variant
+from app.models import Customer, Order, OrderItem, Stock, Variant
 from app.services.audit import audit
-from app.services.pricing import unit_price
+from app.services.notify import enqueue
 from app.services.utils import fmt_money, money
 
 
@@ -32,17 +32,16 @@ class NotEnoughStock(OrderError):
 
 @dataclass
 class CheckoutData:
-    last_name: str
     first_name: str
-    middle_name: str
+    last_name: str
     phone: str  # уже нормализован
-    email: str | None
-    np_city_ref: str
-    np_city_name: str
-    np_warehouse_ref: str
-    np_warehouse_name: str
-    np_verified: bool
-    payment_method: str
+    delivery_method: str  # np / pickup / ukrposhta
+    city_name: str = ""
+    branch_name: str = ""
+    np_city_ref: str | None = None
+    np_warehouse_ref: str | None = None
+    np_verified: bool = True
+    payment_method: str | None = None  # cod / advance / full / None
     comment: str = ""
 
 
@@ -59,34 +58,30 @@ async def next_order_number(session: AsyncSession) -> str:
 async def upsert_customer(session: AsyncSession, data: CheckoutData) -> int:
     stmt = (
         pg_insert(Customer)
-        .values(
-            phone=data.phone,
-            first_name=data.first_name,
-            last_name=data.last_name,
-            email=data.email,
-        )
+        .values(phone=data.phone, first_name=data.first_name, last_name=data.last_name)
         .on_conflict_do_update(
             index_elements=[Customer.phone],
-            set_={"first_name": data.first_name, "last_name": data.last_name, "email": data.email},
+            set_={"first_name": data.first_name, "last_name": data.last_name},
         )
         .returning(Customer.id)
     )
-    return int(await session.scalar(stmt))
+    return int(await session.scalar(stmt))  # type: ignore[arg-type]
 
 
 async def create_order(
     session: AsyncSession,
     cart: dict[int, int],
     data: CheckoutData,
-    account: Account | None,
     request: Request | None = None,
 ) -> Order:
-    """Создаёт заказ в статусе «Створений» и резервирует товар.
+    """Создаёт заказ «Створений», резервирует товар и ставит карточку в бот менеджера.
 
     Строки `stock` блокируются FOR UPDATE в порядке variant_id, поэтому два
     одновременных заказа на последнюю катушку не продадут её дважды.
     Резерв ставится только на свободный остаток; для товаров «під замовлення»
     недостающее количество остаётся без резерва (has_backorder).
+    Уведомление пишется в outbox в той же транзакции: заказ без уведомления
+    (или уведомление без заказа) невозможен.
     """
     settings = get_settings()
     cart = {vid: qty for vid, qty in cart.items() if qty > 0}
@@ -146,17 +141,15 @@ async def create_order(
             number=number,
             status="created",
             customer_id=customer_id,
-            account_id=account.id if account else None,
-            recipient_last_name=data.last_name,
             recipient_first_name=data.first_name,
-            recipient_middle_name=data.middle_name,
+            recipient_last_name=data.last_name,
             recipient_phone=data.phone,
-            email=data.email,
+            delivery_method=data.delivery_method,
             np_city_ref=data.np_city_ref,
-            np_city_name=data.np_city_name,
             np_warehouse_ref=data.np_warehouse_ref,
-            np_warehouse_name=data.np_warehouse_name,
             np_verified=data.np_verified,
+            city_name=data.city_name,
+            branch_name=data.branch_name,
             payment_method=data.payment_method,
             items_total=Decimal("0"),
             comment=data.comment,
@@ -165,7 +158,7 @@ async def create_order(
         total = Decimal("0.00")
         has_backorder = False
         for variant, qty, reserve in lines:
-            price = unit_price(variant, account)
+            price = money(variant.price)
             total += price * qty
             has_backorder |= reserve < qty
             if reserve:
@@ -177,7 +170,6 @@ async def create_order(
                     sku=variant.sku,
                     title=title,
                     price=price,
-                    retail_price=money(variant.price),
                     qty_ordered=qty,
                     qty_shipped=0,
                     qty_reserved=reserve,
@@ -185,22 +177,23 @@ async def create_order(
             )
         order.items_total = money(total)
         order.has_backorder = has_backorder
-        if data.payment_method == "partial":
-            order.prepay_amount = min(money(settings.partial_prepay_amount), order.items_total)
-        elif data.payment_method == "prepay":
+        if data.payment_method == "advance":
+            order.prepay_amount = min(money(settings.advance_amount), order.items_total)
+        elif data.payment_method == "full":
             order.prepay_amount = order.items_total
         session.add(order)
         await session.flush()
+        enqueue(session, "manager", "order_card", order.id, header="🆕 Нове замовлення")
         audit(
             session,
             action="order.created",
             entity="order",
             entity_id=order.id,
-            actor_type="account" if account else "customer",
-            actor_id=account.id if account else customer_id,
+            actor_id=customer_id,
             data={
                 "number": order.number,
                 "total": str(order.items_total),
+                "delivery": order.delivery_method,
                 "payment_method": order.payment_method,
                 "items": [
                     {"sku": i.sku, "qty": i.qty_ordered, "reserved": i.qty_reserved, "price": str(i.price)}

@@ -73,3 +73,11 @@ def money(value: Decimal | int | str) -> Decimal:
 def fmt_money(value: Decimal | int) -> str:
     """1292 → «1292.00» (как в автоответах учётки)."""
     return f"{money(value):.2f}"
+
+
+def fmt_uah(value: Decimal | int) -> str:
+    """1119 → «1 119 ₴», 1119.5 → «1 119.50 ₴» (для сайта)."""
+    m = money(value)
+    whole = f"{int(m):,}".replace(",", "\u00a0")
+    cents = m - int(m)
+    return f"{whole}{f'{cents:.2f}'[1:] if cents else ''}\u00a0₴"

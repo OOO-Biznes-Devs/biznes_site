@@ -1,22 +1,21 @@
 {% extends "base.html" %}
 {% block title %}Замовлення {{ order.number }} | {{ settings.site_name }}{% endblock %}
 {% block content %}
-<h1>Дякуємо! Замовлення {{ order.number }} прийнято</h1>
-<div class="done">
+<div class="sheet">
+  <h1 class="sheet__title">Дякуємо! <span class="accent">{{ order.number }}</span></h1>
+  <p>Замовлення прийнято. Менеджер зв'яжеться з вами протягом 30 хвилин у робочі години.</p>
   <pre class="summary-text">{{ summary }}</pre>
   <dl class="kv">
-    <dt>Статус</dt><dd>{{ order.status_label }}</dd>
-    <dt>Отримувач</dt><dd>{{ order.recipient_last_name }} {{ order.recipient_first_name }} {{ order.recipient_middle_name }}, {{ order.recipient_phone }}</dd>
-    <dt>Доставка</dt><dd>Нова Пошта: {{ order.np_city_name }}, {{ order.np_warehouse_name }}</dd>
-    <dt>Оплата</dt><dd>{{ order.payment_label }}{% if order.payment_method == 'partial' %}: передоплата {{ order.prepay_amount|money }} грн, при отриманні {{ order.cod_amount|money }} грн{% endif %}</dd>
+    <dt>Отримувач</dt><dd>{{ order.full_name }}, {{ order.recipient_phone }}</dd>
+    <dt>Доставка</dt><dd>{% if order.delivery_method == 'pickup' %}Самовивіз в Одесі: {{ settings.pickup_address }} ({{ settings.pickup_hours }}){% else %}{{ order.delivery_label }}: {{ order.city_name }}, {{ order.branch_name }}{% endif %}</dd>
+    <dt>Оплата</dt><dd>{{ order.payment_label }}{% if order.payment_method == 'advance' %}: аванс {{ order.prepay_amount|uah }}, при отриманні {{ order.cod_amount|uah }}{% endif %}</dd>
   </dl>
   <h2>Що далі</h2>
   <ol>
-    <li>Менеджер перевірить замовлення та зв'яжеться з вами.</li>
-    {% if order.payment_method in ('prepay', 'partial') %}<li>Ви отримаєте реквізити рахунку ФОП для оплати{% if order.payment_method == 'partial' %} передоплати{% endif %}.</li>{% endif %}
-    <li>Після підтвердження оплати ми створимо накладну Нової Пошти та надішлемо вам номер ТТН.</li>
+    <li>Менеджер перевірить замовлення та зв'яжеться з вами{% if order.payment_method in ('advance', 'full') %} — надішле реквізити для оплати{% endif %}.</li>
+    <li>Після підтвердження оплати замовлення передається на склад і відправляється.</li>
   </ol>
-  <p class="small muted">Якщо замовлення не оплачене протягом {{ settings.order_unpaid_ttl_days }} днів, воно скасовується автоматично.</p>
+  <p class="small muted">Якщо оплату не підтверджено протягом {{ settings.order_unpaid_ttl_days }} днів, замовлення скасовується автоматично.</p>
   <a class="btn" href="/">Повернутися до каталогу</a>
 </div>
 {% endblock %}

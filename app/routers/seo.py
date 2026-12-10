@@ -20,8 +20,6 @@ async def robots():
             "Disallow: /cart",
             "Disallow: /checkout",
             "Disallow: /order/",
-            "Disallow: /account",
-            "Disallow: /auth/",
             "Disallow: /api/",
             "Disallow: /search",
             f"Sitemap: {site}/sitemap.xml",

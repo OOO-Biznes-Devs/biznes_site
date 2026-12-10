@@ -15,7 +15,7 @@
       <div class="small muted">{{ line.variant.sku }}{% if line.variant.options_label %} · {{ line.variant.options_label }}{% endif %}</div>
       <div class="small stock stock--{{ line.avail.status }}">{{ line.avail.label }}{% if line.backorder_qty %} — {{ line.backorder_qty }} шт під замовлення{% endif %}</div>
     </td>
-    <td data-label="Ціна">{{ line.price|money }} грн</td>
+    <td data-label="Ціна">{{ line.price|uah }}</td>
     <td data-label="Кількість">
       <form method="post" action="/cart/update" class="qty-form">
         <input type="hidden" name="csrf_token" value="{{ csrf }}">
@@ -25,7 +25,7 @@
         <button class="btn btn--sm" name="qty" value="{{ line.qty + 1 }}" aria-label="Більше"{% if line.avail.status == 'in_stock' and line.qty >= line.avail.available %} disabled{% endif %}>+</button>
       </form>
     </td>
-    <td data-label="Сума">{{ line.total|money }} грн</td>
+    <td data-label="Сума">{{ line.total|uah }}</td>
     <td>
       <form method="post" action="/cart/update">
         <input type="hidden" name="csrf_token" value="{{ csrf }}">
@@ -38,9 +38,8 @@
   </tbody>
 </table>
 <div class="cart__total">
-  {% if cart.retail_total != cart.total %}<div class="small muted">Без знижки: <s>{{ cart.retail_total|money }} грн</s></div>{% endif %}
-  <div class="price big">Сума: {{ cart.total|money }} грн</div>
-  <div class="small muted">Вартість доставки — за тарифами Нової Пошти.</div>
+  <div class="price big">{{ cart.total|uah }}</div>
+  <div class="small muted">Доставка — за тарифами перевізника. З Новою Поштою у нас договірні умови.</div>
   <a class="btn btn--primary" href="/checkout">Оформити замовлення</a>
 </div>
 {% endif %}

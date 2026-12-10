@@ -1,13 +1,12 @@
-"""Начальная схема: каталог, склад, аккаунты, клиенты, заказы, аудит
+"""Начальная схема: каталог, склад, клиенты, заказы, очередь Telegram, аудит
 
 Revision ID: 0001
 Revises: 
-Create Date: 2026-12-10 20:25:48.493504
+Create Date: 2026-12-10 21:22:47.047029
 """
+from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
-
-from alembic import op
 
 revision = '0001'
 down_revision = None
@@ -20,7 +19,7 @@ def upgrade() -> None:
     op.create_table('audit_log',
     sa.Column('id', sa.BigInteger(), nullable=False),
     sa.Column('actor_type', sa.String(length=16), nullable=False),
-    sa.Column('actor_id', sa.Integer(), nullable=True),
+    sa.Column('actor_id', sa.BigInteger(), nullable=True),
     sa.Column('action', sa.String(length=64), nullable=False),
     sa.Column('entity', sa.String(length=32), nullable=False),
     sa.Column('entity_id', sa.Integer(), nullable=True),
@@ -53,18 +52,9 @@ def upgrade() -> None:
     sa.Column('phone', sa.String(length=13), nullable=False),
     sa.Column('first_name', sa.String(length=64), nullable=False),
     sa.Column('last_name', sa.String(length=64), nullable=False),
-    sa.Column('email', sa.String(length=200), nullable=True),
     sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.PrimaryKeyConstraint('id', name=op.f('pk_customer')),
     sa.UniqueConstraint('phone', name=op.f('uq_customer_phone'))
-    )
-    op.create_table('discount_tier',
-    sa.Column('id', sa.Integer(), nullable=False),
-    sa.Column('name', sa.String(length=64), nullable=False),
-    sa.Column('percent', sa.Numeric(precision=5, scale=2), nullable=False),
-    sa.CheckConstraint('percent >= 0 AND percent < 100', name=op.f('ck_discount_tier_percent_range')),
-    sa.PrimaryKeyConstraint('id', name=op.f('pk_discount_tier')),
-    sa.UniqueConstraint('name', name=op.f('uq_discount_tier_name'))
     )
     op.create_table('import_batch',
     sa.Column('id', sa.Integer(), nullable=False),
@@ -84,26 +74,43 @@ def upgrade() -> None:
     sa.PrimaryKeyConstraint('key', name=op.f('pk_np_cache'))
     )
     op.create_index(op.f('ix_np_cache_expires_at'), 'np_cache', ['expires_at'], unique=False)
-    op.create_table('account',
+    op.create_table('order',
     sa.Column('id', sa.Integer(), nullable=False),
-    sa.Column('phone', sa.String(length=13), nullable=True),
-    sa.Column('password_hash', sa.String(length=200), nullable=True),
-    sa.Column('telegram_id', sa.BigInteger(), nullable=True),
-    sa.Column('telegram_username', sa.String(length=64), nullable=True),
-    sa.Column('first_name', sa.String(length=64), nullable=False),
-    sa.Column('last_name', sa.String(length=64), nullable=False),
-    sa.Column('email', sa.String(length=200), nullable=True),
-    sa.Column('price_type', sa.String(length=16), nullable=False),
-    sa.Column('discount_tier_id', sa.Integer(), nullable=True),
-    sa.Column('is_active', sa.Boolean(), nullable=False),
-    sa.Column('last_login_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('number', sa.String(length=20), nullable=False),
+    sa.Column('status', sa.String(length=16), nullable=False),
+    sa.Column('customer_id', sa.Integer(), nullable=False),
+    sa.Column('recipient_first_name', sa.String(length=64), nullable=False),
+    sa.Column('recipient_last_name', sa.String(length=64), nullable=False),
+    sa.Column('recipient_phone', sa.String(length=13), nullable=False),
+    sa.Column('delivery_method', sa.String(length=16), nullable=False),
+    sa.Column('np_city_ref', sa.String(length=36), nullable=True),
+    sa.Column('np_warehouse_ref', sa.String(length=36), nullable=True),
+    sa.Column('np_verified', sa.Boolean(), nullable=False),
+    sa.Column('city_name', sa.String(length=200), nullable=False),
+    sa.Column('branch_name', sa.String(length=300), nullable=False),
+    sa.Column('payment_method', sa.String(length=16), nullable=True),
+    sa.Column('prepay_amount', sa.Numeric(precision=12, scale=2), nullable=False),
+    sa.Column('items_total', sa.Numeric(precision=12, scale=2), nullable=False),
+    sa.Column('has_backorder', sa.Boolean(), nullable=False),
+    sa.Column('comment', sa.Text(), nullable=False),
+    sa.Column('auto_cancel_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('confirmed_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('payment_confirmed_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('payment_confirmed_by', sa.BigInteger(), nullable=True),
+    sa.Column('assembled_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('assembled_by', sa.BigInteger(), nullable=True),
+    sa.Column('cancelled_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('cancel_reason', sa.Text(), nullable=False),
     sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.CheckConstraint("price_type IN ('retail','wholesale')", name=op.f('ck_account_price_type_valid')),
-    sa.ForeignKeyConstraint(['discount_tier_id'], ['discount_tier.id'], name=op.f('fk_account_discount_tier_id_discount_tier')),
-    sa.PrimaryKeyConstraint('id', name=op.f('pk_account')),
-    sa.UniqueConstraint('phone', name=op.f('uq_account_phone')),
-    sa.UniqueConstraint('telegram_id', name=op.f('uq_account_telegram_id'))
+    sa.CheckConstraint("delivery_method IN ('np','pickup','ukrposhta')", name=op.f('ck_order_delivery_method_valid')),
+    sa.CheckConstraint("payment_method IS NULL OR payment_method IN ('cod','advance','full')", name=op.f('ck_order_payment_method_valid')),
+    sa.CheckConstraint("status IN ('created','confirmed','paid','shipped','cancelled')", name=op.f('ck_order_status_valid')),
+    sa.ForeignKeyConstraint(['customer_id'], ['customer.id'], name=op.f('fk_order_customer_id_customer')),
+    sa.PrimaryKeyConstraint('id', name=op.f('pk_order')),
+    sa.UniqueConstraint('number', name=op.f('uq_order_number'))
     )
+    op.create_index(op.f('ix_order_customer_id'), 'order', ['customer_id'], unique=False)
+    op.create_index('ix_order_status_auto_cancel', 'order', ['status', 'auto_cancel_at'], unique=False)
     op.create_table('product',
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('category_id', sa.Integer(), nullable=False),
@@ -119,42 +126,35 @@ def upgrade() -> None:
     sa.PrimaryKeyConstraint('id', name=op.f('pk_product')),
     sa.UniqueConstraint('slug', name=op.f('uq_product_slug'))
     )
-    op.create_table('order',
-    sa.Column('id', sa.Integer(), nullable=False),
-    sa.Column('number', sa.String(length=20), nullable=False),
+    op.create_table('notification',
+    sa.Column('id', sa.BigInteger(), nullable=False),
+    sa.Column('bot', sa.String(length=16), nullable=False),
+    sa.Column('kind', sa.String(length=16), nullable=False),
+    sa.Column('order_id', sa.Integer(), nullable=True),
+    sa.Column('payload', postgresql.JSONB(astext_type=sa.Text()), nullable=False),
     sa.Column('status', sa.String(length=16), nullable=False),
-    sa.Column('customer_id', sa.Integer(), nullable=False),
-    sa.Column('account_id', sa.Integer(), nullable=True),
-    sa.Column('recipient_last_name', sa.String(length=64), nullable=False),
-    sa.Column('recipient_first_name', sa.String(length=64), nullable=False),
-    sa.Column('recipient_middle_name', sa.String(length=64), nullable=False),
-    sa.Column('recipient_phone', sa.String(length=13), nullable=False),
-    sa.Column('email', sa.String(length=200), nullable=True),
-    sa.Column('np_city_ref', sa.String(length=36), nullable=False),
-    sa.Column('np_city_name', sa.String(length=200), nullable=False),
-    sa.Column('np_warehouse_ref', sa.String(length=36), nullable=False),
-    sa.Column('np_warehouse_name', sa.String(length=300), nullable=False),
-    sa.Column('np_verified', sa.Boolean(), nullable=False),
-    sa.Column('payment_method', sa.String(length=16), nullable=False),
-    sa.Column('prepay_amount', sa.Numeric(precision=12, scale=2), nullable=False),
-    sa.Column('items_total', sa.Numeric(precision=12, scale=2), nullable=False),
-    sa.Column('has_backorder', sa.Boolean(), nullable=False),
-    sa.Column('comment', sa.Text(), nullable=False),
-    sa.Column('auto_cancel_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('payment_confirmed_at', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('cancelled_at', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('cancel_reason', sa.Text(), nullable=False),
+    sa.Column('attempts', sa.Integer(), nullable=False),
+    sa.Column('next_attempt_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+    sa.Column('last_error', sa.Text(), nullable=False),
+    sa.Column('sent_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.CheckConstraint("payment_method IN ('prepay','partial','cod')", name=op.f('ck_order_payment_method_valid')),
-    sa.CheckConstraint("status IN ('created','confirmed','paid','shipped','cancelled')", name=op.f('ck_order_status_valid')),
-    sa.ForeignKeyConstraint(['account_id'], ['account.id'], name=op.f('fk_order_account_id_account')),
-    sa.ForeignKeyConstraint(['customer_id'], ['customer.id'], name=op.f('fk_order_customer_id_customer')),
-    sa.PrimaryKeyConstraint('id', name=op.f('pk_order')),
-    sa.UniqueConstraint('number', name=op.f('uq_order_number'))
+    sa.CheckConstraint("bot IN ('manager','warehouse')", name=op.f('ck_notification_bot_valid')),
+    sa.CheckConstraint("status IN ('pending','sent','failed')", name=op.f('ck_notification_status_valid')),
+    sa.ForeignKeyConstraint(['order_id'], ['order.id'], name=op.f('fk_notification_order_id_order'), ondelete='CASCADE'),
+    sa.PrimaryKeyConstraint('id', name=op.f('pk_notification'))
     )
-    op.create_index(op.f('ix_order_account_id'), 'order', ['account_id'], unique=False)
-    op.create_index(op.f('ix_order_customer_id'), 'order', ['customer_id'], unique=False)
-    op.create_index('ix_order_status_auto_cancel', 'order', ['status', 'auto_cancel_at'], unique=False)
+    op.create_index('ix_notification_pending', 'notification', ['status', 'next_attempt_at'], unique=False)
+    op.create_table('tg_message',
+    sa.Column('id', sa.BigInteger(), nullable=False),
+    sa.Column('bot', sa.String(length=16), nullable=False),
+    sa.Column('order_id', sa.Integer(), nullable=False),
+    sa.Column('chat_id', sa.BigInteger(), nullable=False),
+    sa.Column('message_id', sa.BigInteger(), nullable=False),
+    sa.Column('header', sa.String(length=200), nullable=False),
+    sa.ForeignKeyConstraint(['order_id'], ['order.id'], name=op.f('fk_tg_message_order_id_order'), ondelete='CASCADE'),
+    sa.PrimaryKeyConstraint('id', name=op.f('pk_tg_message'))
+    )
+    op.create_index(op.f('ix_tg_message_order_id'), 'tg_message', ['order_id'], unique=False)
     op.create_table('variant',
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('product_id', sa.Integer(), nullable=False),
@@ -183,10 +183,10 @@ def upgrade() -> None:
     sa.Column('sku', sa.String(length=64), nullable=False),
     sa.Column('title', sa.String(length=300), nullable=False),
     sa.Column('price', sa.Numeric(precision=12, scale=2), nullable=False),
-    sa.Column('retail_price', sa.Numeric(precision=12, scale=2), nullable=False),
     sa.Column('qty_ordered', sa.Integer(), nullable=False),
     sa.Column('qty_shipped', sa.Integer(), nullable=False),
     sa.Column('qty_reserved', sa.Integer(), nullable=False),
+    sa.Column('missing_reported_at', sa.DateTime(timezone=True), nullable=True),
     sa.CheckConstraint('qty_ordered > 0', name=op.f('ck_order_item_qty_ordered_pos')),
     sa.CheckConstraint('qty_reserved >= 0', name=op.f('ck_order_item_qty_reserved_nonneg')),
     sa.CheckConstraint('qty_shipped <= qty_ordered', name=op.f('ck_order_item_shipped_le_ordered')),
@@ -227,10 +227,8 @@ def upgrade() -> None:
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('variant_id', sa.Integer(), nullable=False),
     sa.Column('contact', sa.String(length=120), nullable=False),
-    sa.Column('account_id', sa.Integer(), nullable=True),
     sa.Column('notified_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.ForeignKeyConstraint(['account_id'], ['account.id'], name=op.f('fk_stock_subscription_account_id_account')),
     sa.ForeignKeyConstraint(['variant_id'], ['variant.id'], name=op.f('fk_stock_subscription_variant_id_variant'), ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id', name=op.f('pk_stock_subscription'))
     )
@@ -252,16 +250,17 @@ def downgrade() -> None:
     op.drop_table('order_item')
     op.drop_index(op.f('ix_variant_product_id'), table_name='variant')
     op.drop_table('variant')
+    op.drop_index(op.f('ix_tg_message_order_id'), table_name='tg_message')
+    op.drop_table('tg_message')
+    op.drop_index('ix_notification_pending', table_name='notification')
+    op.drop_table('notification')
+    op.drop_table('product')
     op.drop_index('ix_order_status_auto_cancel', table_name='order')
     op.drop_index(op.f('ix_order_customer_id'), table_name='order')
-    op.drop_index(op.f('ix_order_account_id'), table_name='order')
     op.drop_table('order')
-    op.drop_table('product')
-    op.drop_table('account')
     op.drop_index(op.f('ix_np_cache_expires_at'), table_name='np_cache')
     op.drop_table('np_cache')
     op.drop_table('import_batch')
-    op.drop_table('discount_tier')
     op.drop_table('customer')
     op.drop_table('category')
     op.drop_table('brand')

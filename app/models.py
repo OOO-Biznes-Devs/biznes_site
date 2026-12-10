@@ -180,57 +180,17 @@ class StockSubscription(TimestampMixin, Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     variant_id: Mapped[int] = mapped_column(ForeignKey("variant.id", ondelete="CASCADE"))
     contact: Mapped[str] = mapped_column(String(120))
-    account_id: Mapped[int | None] = mapped_column(ForeignKey("account.id"))
     notified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
-# --------------------------------------------------- аккаунты и клиенты
-
-
-class DiscountTier(Base):
-    """Скидочный уровень для постоянных клиентов (назначает сотрудник)."""
-
-    __tablename__ = "discount_tier"
-    __table_args__ = (CheckConstraint("percent >= 0 AND percent < 100", name="percent_range"),)
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column(String(64), unique=True)
-    percent: Mapped[Decimal] = mapped_column(Numeric(5, 2))
-
-
-class Account(TimestampMixin, Base):
-    """Учётная запись на сайте (вход по телефону+паролю или через Telegram).
-
-    Цены опта и скидки привязаны к аккаунту, а не к телефону в заказе:
-    телефон гость может ввести любой, а войти в аккаунт — только владелец.
-    """
-
-    __tablename__ = "account"
-    __table_args__ = (CheckConstraint("price_type IN ('retail','wholesale')", name="price_type_valid"),)
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    phone: Mapped[str | None] = mapped_column(String(13), unique=True)
-    password_hash: Mapped[str | None] = mapped_column(String(200))
-    telegram_id: Mapped[int | None] = mapped_column(BigInteger, unique=True)
-    telegram_username: Mapped[str | None] = mapped_column(String(64))
-    first_name: Mapped[str] = mapped_column(String(64), default="")
-    last_name: Mapped[str] = mapped_column(String(64), default="")
-    email: Mapped[str | None] = mapped_column(String(200))
-    price_type: Mapped[str] = mapped_column(String(16), default="retail")
-    discount_tier_id: Mapped[int | None] = mapped_column(ForeignKey("discount_tier.id"))
-    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
-    last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-
-    discount_tier: Mapped[DiscountTier | None] = relationship(lazy="joined")
-
-    @property
-    def display_name(self) -> str:
-        name = f"{self.first_name} {self.last_name}".strip()
-        return name or self.phone or (f"@{self.telegram_username}" if self.telegram_username else "Клієнт")
+# ---------------------------------------------------------------- клиенты
 
 
 class Customer(TimestampMixin, Base):
-    """Контакт для CRM: создаётся/обновляется по телефону при каждом заказе."""
+    """Контакт для CRM: создаётся/обновляется по телефону при каждом заказе.
+
+    Аккаунтов на сайте нет: покупатель просто оформляет заказ.
+    """
 
     __tablename__ = "customer"
 
@@ -238,7 +198,6 @@ class Customer(TimestampMixin, Base):
     phone: Mapped[str] = mapped_column(String(13), unique=True)
     first_name: Mapped[str] = mapped_column(String(64), default="")
     last_name: Mapped[str] = mapped_column(String(64), default="")
-    email: Mapped[str | None] = mapped_column(String(200))
 
 
 # ----------------------------------------------------------------- заказы
@@ -250,11 +209,19 @@ ORDER_STATUSES = {
     "shipped": "Відправлене",
     "cancelled": "Скасоване",
 }
+# Пока заказ в этих статусах, его можно отменить (и он отменится сам через N дней).
+CANCELLABLE_STATUSES = ("created", "confirmed")
+
+DELIVERY_METHODS = {
+    "np": "Нова Пошта",
+    "pickup": "Самовивіз в Одесі",
+    "ukrposhta": "Укрпошта",
+}
 
 PAYMENT_METHODS = {
-    "prepay": "Повна передоплата на рахунок ФОП",
-    "partial": "Передоплата + решта при отриманні",
-    "cod": "Накладений платіж (післяплата)",
+    "cod": "Вже замовляли у нас — оплата при отриманні",
+    "advance": "Перше замовлення — аванс, решта при отриманні",
+    "full": "Повна оплата — переказ на рахунок",
 }
 
 
@@ -262,7 +229,10 @@ class Order(TimestampMixin, Base):
     __tablename__ = "order"
     __table_args__ = (
         CheckConstraint("status IN ('created','confirmed','paid','shipped','cancelled')", name="status_valid"),
-        CheckConstraint("payment_method IN ('prepay','partial','cod')", name="payment_method_valid"),
+        CheckConstraint("delivery_method IN ('np','pickup','ukrposhta')", name="delivery_method_valid"),
+        CheckConstraint(
+            "payment_method IS NULL OR payment_method IN ('cod','advance','full')", name="payment_method_valid"
+        ),
         Index("ix_order_status_auto_cancel", "status", "auto_cancel_at"),
     )
 
@@ -270,28 +240,32 @@ class Order(TimestampMixin, Base):
     number: Mapped[str] = mapped_column(String(20), unique=True)
     status: Mapped[str] = mapped_column(String(16), default="created")
     customer_id: Mapped[int] = mapped_column(ForeignKey("customer.id"), index=True)
-    account_id: Mapped[int | None] = mapped_column(ForeignKey("account.id"), index=True)
 
-    recipient_last_name: Mapped[str] = mapped_column(String(64))
     recipient_first_name: Mapped[str] = mapped_column(String(64))
-    recipient_middle_name: Mapped[str] = mapped_column(String(64), default="")
+    recipient_last_name: Mapped[str] = mapped_column(String(64))
     recipient_phone: Mapped[str] = mapped_column(String(13))
-    email: Mapped[str | None] = mapped_column(String(200))
 
-    np_city_ref: Mapped[str] = mapped_column(String(36))
-    np_city_name: Mapped[str] = mapped_column(String(200))
-    np_warehouse_ref: Mapped[str] = mapped_column(String(36))
-    np_warehouse_name: Mapped[str] = mapped_column(String(300))
+    delivery_method: Mapped[str] = mapped_column(String(16))
+    # Нова Пошта
+    np_city_ref: Mapped[str | None] = mapped_column(String(36))
+    np_warehouse_ref: Mapped[str | None] = mapped_column(String(36))
     np_verified: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Нова Пошта и Укрпошта: город и отделение/индекс текстом
+    city_name: Mapped[str] = mapped_column(String(200), default="")
+    branch_name: Mapped[str] = mapped_column(String(300), default="")
 
-    payment_method: Mapped[str] = mapped_column(String(16))
+    payment_method: Mapped[str | None] = mapped_column(String(16))  # необязательно
     prepay_amount: Mapped[Decimal] = mapped_column(Money, default=Decimal("0"))
     items_total: Mapped[Decimal] = mapped_column(Money)
     has_backorder: Mapped[bool] = mapped_column(Boolean, default=False)
     comment: Mapped[str] = mapped_column(Text, default="")
 
     auto_cancel_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     payment_confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    payment_confirmed_by: Mapped[int | None] = mapped_column(BigInteger)  # Telegram ID менеджера
+    assembled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    assembled_by: Mapped[int | None] = mapped_column(BigInteger)  # Telegram ID кладовщика
     cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     cancel_reason: Mapped[str] = mapped_column(Text, default="")
 
@@ -302,7 +276,13 @@ class Order(TimestampMixin, Base):
         return ORDER_STATUSES.get(self.status, self.status)
 
     @property
+    def delivery_label(self) -> str:
+        return DELIVERY_METHODS.get(self.delivery_method, self.delivery_method)
+
+    @property
     def payment_label(self) -> str:
+        if not self.payment_method:
+            return "Не обрано — уточнить менеджер"
         return PAYMENT_METHODS.get(self.payment_method, self.payment_method)
 
     @property
@@ -310,9 +290,17 @@ class Order(TimestampMixin, Base):
         """Сколько клиент платит при получении."""
         if self.payment_method == "cod":
             return self.items_total
-        if self.payment_method == "partial":
+        if self.payment_method == "advance":
             return max(self.items_total - self.prepay_amount, Decimal("0"))
         return Decimal("0")
+
+    @property
+    def full_name(self) -> str:
+        return f"{self.recipient_first_name} {self.recipient_last_name}".strip()
+
+    @property
+    def can_cancel(self) -> bool:
+        return self.status in CANCELLABLE_STATUSES
 
 
 class OrderItem(Base):
@@ -330,10 +318,10 @@ class OrderItem(Base):
     sku: Mapped[str] = mapped_column(String(64))
     title: Mapped[str] = mapped_column(String(300))
     price: Mapped[Decimal] = mapped_column(Money)
-    retail_price: Mapped[Decimal] = mapped_column(Money)
     qty_ordered: Mapped[int] = mapped_column(Integer)
     qty_shipped: Mapped[int] = mapped_column(Integer, default=0)
     qty_reserved: Mapped[int] = mapped_column(Integer, default=0)
+    missing_reported_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     order: Mapped[Order] = relationship(back_populates="items")
 
@@ -347,6 +335,52 @@ class OrderItem(Base):
         return self.price * self.qty_ordered
 
 
+# ---------------------------------------------------------------- Telegram
+
+
+class Notification(TimestampMixin, Base):
+    """Очередь сообщений в Telegram (outbox).
+
+    Сайт и бизнес-логика только кладут сюда задачи, а процесс ботов
+    отправляет их с повторами. Заказ не теряется, если Telegram недоступен.
+    kind:
+      order_card — карточка заказа всем сотрудникам бота (payload.header)
+      refresh    — обновить уже отправленные карточки заказа
+      text       — произвольный текст (payload.text)
+    """
+
+    __tablename__ = "notification"
+    __table_args__ = (
+        CheckConstraint("bot IN ('manager','warehouse')", name="bot_valid"),
+        CheckConstraint("status IN ('pending','sent','failed')", name="status_valid"),
+        Index("ix_notification_pending", "status", "next_attempt_at"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    bot: Mapped[str] = mapped_column(String(16))
+    kind: Mapped[str] = mapped_column(String(16))
+    order_id: Mapped[int | None] = mapped_column(ForeignKey("order.id", ondelete="CASCADE"))
+    payload: Mapped[dict] = mapped_column(JSONB, default=dict)
+    status: Mapped[str] = mapped_column(String(16), default="pending")
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    next_attempt_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    last_error: Mapped[str] = mapped_column(Text, default="")
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class TgMessage(Base):
+    """Отправленные карточки заказа — чтобы обновлять их у всех сотрудников."""
+
+    __tablename__ = "tg_message"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    bot: Mapped[str] = mapped_column(String(16))
+    order_id: Mapped[int] = mapped_column(ForeignKey("order.id", ondelete="CASCADE"), index=True)
+    chat_id: Mapped[int] = mapped_column(BigInteger)
+    message_id: Mapped[int] = mapped_column(BigInteger)
+    header: Mapped[str] = mapped_column(String(200), default="")
+
+
 # -------------------------------------------------------------- служебные
 
 
@@ -354,8 +388,8 @@ class AuditLog(TimestampMixin, Base):
     __tablename__ = "audit_log"
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
-    actor_type: Mapped[str] = mapped_column(String(16))  # customer / account / staff / system
-    actor_id: Mapped[int | None] = mapped_column(Integer)
+    actor_type: Mapped[str] = mapped_column(String(16))  # customer / staff / system
+    actor_id: Mapped[int | None] = mapped_column(BigInteger)  # для staff — Telegram ID
     action: Mapped[str] = mapped_column(String(64))
     entity: Mapped[str] = mapped_column(String(32))
     entity_id: Mapped[int | None] = mapped_column(Integer)

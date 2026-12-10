@@ -98,9 +98,58 @@
     onReset: function () { wh.input.disabled = true; wh.input.value = ""; wh.hidden.value = ""; }
   });
 
-  document.getElementById("checkout").addEventListener("submit", function (e) {
-    if (!document.getElementById("np-city-ref").value || !wh.hidden.value) {
+  var form = document.getElementById("checkout");
+
+  // Способ доставки: показываем нужные поля; Укрпошта — только полная оплата.
+  function delivery() {
+    var checked = form.querySelector("input[name=delivery_method]:checked");
+    return checked ? checked.value : "np";
+  }
+  function applyDelivery() {
+    var d = delivery();
+    Array.prototype.forEach.call(document.querySelectorAll("[data-delivery]"), function (el) {
+      el.hidden = el.getAttribute("data-delivery") !== d;
+    });
+    Array.prototype.forEach.call(document.querySelectorAll("#pay-opts [data-pay]"), function (el) {
+      var input = el.querySelector("input");
+      var lock = d === "ukrposhta" && el.getAttribute("data-pay") !== "full";
+      input.disabled = lock;
+      el.classList.toggle("opt--off", lock);
+      if (d === "ukrposhta" && el.getAttribute("data-pay") === "full") input.checked = true;
+    });
+  }
+  Array.prototype.forEach.call(form.querySelectorAll("input[name=delivery_method]"), function (r) {
+    r.addEventListener("change", applyDelivery);
+  });
+  applyDelivery();
+
+  // Маска телефона: +380 (97) 027-22-22
+  var phone = document.getElementById("f-phone");
+  function formatPhone(v) {
+    var d = v.replace(/\D/g, "");
+    if (d.indexOf("380") === 0) d = d.slice(3);
+    else if (d.indexOf("80") === 0 && d.length > 10) d = d.slice(2);
+    // клиент сам набрал «+380» поверх уже показанного префикса
+    while (d.length > 9 && d.indexOf("380") === 0) d = d.slice(3);
+    if (d.charAt(0) === "0") d = d.slice(1); // 097… → 97…
+    d = d.slice(0, 9);
+    var out = "+380";
+    if (d.length) out += " (" + d.slice(0, 2);
+    if (d.length >= 2) out += ")";
+    if (d.length > 2) out += " " + d.slice(2, 5);
+    if (d.length > 5) out += "-" + d.slice(5, 7);
+    if (d.length > 7) out += "-" + d.slice(7, 9);
+    return out;
+  }
+  phone.addEventListener("focus", function () { if (!phone.value) phone.value = "+380 "; });
+  phone.addEventListener("input", function () { phone.value = formatPhone(phone.value); });
+  phone.addEventListener("blur", function () { if (phone.value.replace(/\D/g, "") === "380") phone.value = ""; });
+  if (phone.value) phone.value = formatPhone(phone.value);
+
+  form.addEventListener("submit", function (e) {
+    if (delivery() === "np" && (!document.getElementById("np-city-ref").value || !wh.hidden.value)) {
       status.textContent = "Оберіть місто та відділення зі списку";
+      document.getElementById("np-city").focus();
       e.preventDefault();
     }
   });

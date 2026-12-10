@@ -14,8 +14,8 @@ os.environ.update(
     SESSION_HTTPS_ONLY="0",
     SITE_URL="http://testserver",
     NP_API_KEY="test-np-key",
-    TELEGRAM_LOGIN_BOT_USERNAME="test_shop_bot",
-    TELEGRAM_LOGIN_BOT_TOKEN="123456:TEST",
+    TG_MANAGER_IDS="111,112",
+    TG_WAREHOUSE_IDS="221",
     ORDER_NUMBER_PREFIX="S-",
 )
 
@@ -150,7 +150,7 @@ async def client():
 CSRF_RE = re.compile(r'name="csrf_token" value="([^"]+)"')
 
 
-async def get_csrf(client, url: str = "/account/login") -> str:
+async def get_csrf(client, url: str = "/product/petg-sunlu") -> str:
     resp = await client.get(url, follow_redirects=True)
     m = CSRF_RE.search(resp.text)
     assert m, f"no csrf on {url}"

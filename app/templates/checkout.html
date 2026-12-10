@@ -1,80 +1,108 @@
 {% extends "base.html" %}
 {% block title %}Оформлення замовлення | {{ settings.site_name }}{% endblock %}
-{% macro field(name, label, type='text', required=true, autocomplete='', extra='') -%}
-<label class="field">{{ label }}{% if required %} *{% endif %}
-  <input type="{{ type }}" name="{{ name }}" value="{{ form.get(name, '') }}"{% if required %} required{% endif %}{% if autocomplete %} autocomplete="{{ autocomplete }}"{% endif %} {{ extra|safe }}{% if errors.get(name) %} aria-invalid="true" aria-describedby="err-{{ name }}"{% endif %}>
-  {% include "partials/field_error.html" %}
-</label>
-{%- endmacro %}
+{% macro err(name) -%}{% if errors.get(name) %}<div class="field-error" id="err-{{ name }}">{{ errors[name] }}</div>{% endif %}{%- endmacro %}
+{% macro inv(name) -%}{% if errors.get(name) %} aria-invalid="true" aria-describedby="err-{{ name }}"{% endif %}{%- endmacro %}
 {% block content %}
-<h1>Оформлення замовлення</h1>
-{% if not account %}<p class="small">Реєстрація не обов'язкова. <a href="/account/login">Увійдіть</a>, якщо у вас є обліковий запис з оптовими цінами або знижкою.</p>{% endif %}
-<div class="checkout">
-<form method="post" action="/checkout" id="checkout" novalidate>
-  <input type="hidden" name="csrf_token" value="{{ csrf }}">
-  <fieldset><legend>Отримувач</legend>
-    <div class="row">
-      {{ field('last_name', 'Прізвище', autocomplete='family-name', extra='maxlength="64"') }}
-      {{ field('first_name', "Ім'я", autocomplete='given-name', extra='maxlength="64"') }}
-      {{ field('middle_name', 'По батькові', required=false, autocomplete='additional-name', extra='maxlength="64"') }}
-    </div>
-    <div class="row">
-      {{ field('phone', 'Телефон', type='tel', autocomplete='tel', extra='placeholder="067 123 45 67" inputmode="tel"') }}
-      {{ field('email', 'Email', type='email', required=false, autocomplete='email') }}
-    </div>
-  </fieldset>
+<div class="sheet">
+  <h1 class="sheet__title">Оформити <span class="accent">замовлення</span></h1>
+  <a class="sheet__close" href="/cart" aria-label="Повернутися до кошика">×</a>
 
-  <fieldset><legend>Доставка Новою Поштою</legend>
-    <div class="ac" data-ac="city">
-      <label class="field">Місто *
-        <input type="text" id="np-city" name="np_city_name" value="{{ form.get('np_city_name', '') }}" autocomplete="off" placeholder="Почніть вводити назву" role="combobox" aria-expanded="false" aria-controls="np-city-list" required>
-      </label>
-      <ul class="ac__list" id="np-city-list" role="listbox" hidden></ul>
-      <input type="hidden" name="np_city_ref" id="np-city-ref" value="{{ form.get('np_city_ref', '') }}">
-      {% set name = 'np_city' %}{% include "partials/field_error.html" %}
+  <div class="totals">
+    <div class="totals__row"><span>Кількість позицій</span><span>{{ cart.lines|length }}</span></div>
+    <div class="totals__row"><span>Всього котушок</span><span>{{ cart.spool_count }} шт</span></div>
+    <ul class="totals__items">
+      {% for line in cart.lines %}<li><span>{{ line.variant.title }}{% if line.variant.options_label %} · {{ line.variant.options_label }}{% endif %} × {{ line.qty }}{% if line.backorder_qty %} <span class="stock--preorder">(під замовлення {{ line.backorder_qty }})</span>{% endif %}</span><span>{{ line.total|uah }}</span></li>{% endfor %}
+    </ul>
+    <div class="totals__row totals__pay"><span>До сплати</span><b>{{ cart.total|uah }}</b></div>
+  </div>
+
+  <form method="post" action="/checkout" id="checkout" novalidate>
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <div class="grid2">
+      <div class="f">
+        <label class="lbl" for="f-first">Ім'я <i>*</i></label>
+        <input class="inp" id="f-first" name="first_name" value="{{ form.get('first_name', '') }}" placeholder="Іван" autocomplete="given-name" maxlength="64" required{{ inv('first_name') }}>
+        {{ err('first_name') }}
+      </div>
+      <div class="f">
+        <label class="lbl" for="f-last">Прізвище <i>*</i></label>
+        <input class="inp" id="f-last" name="last_name" value="{{ form.get('last_name', '') }}" placeholder="Іванов" autocomplete="family-name" maxlength="64" required{{ inv('last_name') }}>
+        {{ err('last_name') }}
+      </div>
     </div>
-    <div class="ac" data-ac="warehouse">
-      <label class="field">Відділення або поштомат *
-        <input type="text" id="np-wh" name="np_warehouse_name" value="{{ form.get('np_warehouse_name', '') }}" autocomplete="off" placeholder="Номер або адреса" role="combobox" aria-expanded="false" aria-controls="np-wh-list" required {% if not form.get('np_city_ref') %}disabled{% endif %}>
-      </label>
-      <ul class="ac__list" id="np-wh-list" role="listbox" hidden></ul>
-      <input type="hidden" name="np_warehouse_ref" id="np-wh-ref" value="{{ form.get('np_warehouse_ref', '') }}">
-      {% set name = 'np_warehouse' %}{% include "partials/field_error.html" %}
+
+    <div class="f">
+      <label class="lbl" for="f-phone">Телефон <i>*</i></label>
+      <input class="inp" id="f-phone" name="phone" type="tel" inputmode="tel" value="{{ form.get('phone', '') }}" placeholder="+380 (97) 027-22-22" autocomplete="tel" required{{ inv('phone') }}>
+      {{ err('phone') }}
     </div>
-    <div class="small muted" id="np-status" aria-live="polite"></div>
-  </fieldset>
 
-  <fieldset><legend>Оплата</legend>
-    {% for key, label in payment_methods.items() %}
-    <label class="radio"><input type="radio" name="payment_method" value="{{ key }}"{% if form.get('payment_method') == key %} checked{% endif %}> {{ label }}
-      {% if key == 'prepay' %}<span class="small muted d-block">Реквізити рахунку ФОП надішле менеджер після перевірки замовлення.</span>{% endif %}
-      {% if key == 'partial' %}<span class="small muted d-block">Передоплата {{ settings.partial_prepay_amount|money }} грн на рахунок ФОП, решта — при отриманні.</span>{% endif %}
-      {% if key == 'cod' %}<span class="small muted d-block">Оплата при отриманні у відділенні (комісія Нової Пошти за переказ).</span>{% endif %}
-    </label>
-    {% endfor %}
-    {% set name = 'payment_method' %}{% include "partials/field_error.html" %}
-  </fieldset>
+    <div class="f">
+      <span class="lbl">Спосіб доставки <i>*</i></span>
+      <div class="opts opts--2" role="radiogroup">
+        {% set dm = form.get('delivery_method', 'np') %}
+        <label class="opt"><input type="radio" name="delivery_method" value="np"{% if dm == 'np' %} checked{% endif %}><span class="opt__dot"></span><span><span class="opt__t">Нова Пошта</span><span class="opt__s">1–3 дні по Україні</span></span></label>
+        <label class="opt"><input type="radio" name="delivery_method" value="pickup"{% if dm == 'pickup' %} checked{% endif %}><span class="opt__dot"></span><span><span class="opt__t">Самовивіз в Одесі</span><span class="opt__s">{{ settings.pickup_address }} · {{ settings.pickup_hours }}</span></span></label>
+        <label class="opt"><input type="radio" name="delivery_method" value="ukrposhta"{% if dm == 'ukrposhta' %} checked{% endif %}><span class="opt__dot"></span><span><span class="opt__t">Укрпошта</span><span class="opt__s">лише за 100% передоплати</span></span></label>
+      </div>
+      {{ err('delivery_method') }}
+    </div>
 
-  <label class="field">Коментар до замовлення
-    <textarea name="comment" rows="3" maxlength="1000">{{ form.get('comment', '') }}</textarea>
-  </label>
-  <label class="checkbox"><input type="checkbox" name="agree" value="1"{% if form.get('agree') == '1' %} checked{% endif %}> Погоджуюсь з <a href="/privacy" target="_blank">політикою конфіденційності</a> *</label>
-  {% set name = 'agree' %}{% include "partials/field_error.html" %}
-  <p class="small muted">Неоплачене замовлення автоматично скасовується через {{ settings.order_unpaid_ttl_days }} днів.</p>
-  <button class="btn btn--primary btn--lg">Підтвердити замовлення</button>
-</form>
+    <div data-delivery="np"{% if dm != 'np' %} hidden{% endif %}>
+      <div class="grid2">
+        <div class="f ac">
+          <label class="lbl" for="np-city">Місто <i>*</i></label>
+          <input class="inp" type="text" id="np-city" name="np_city_name" value="{{ form.get('np_city_name', '') }}" autocomplete="off" placeholder="Київ" role="combobox" aria-expanded="false" aria-controls="np-city-list"{{ inv('np_city') }}>
+          <ul class="ac__list" id="np-city-list" role="listbox" hidden></ul>
+          <input type="hidden" name="np_city_ref" id="np-city-ref" value="{{ form.get('np_city_ref', '') }}">
+          {{ err('np_city') }}
+        </div>
+        <div class="f ac">
+          <label class="lbl" for="np-wh">Відділення або поштомат НП <i>*</i></label>
+          <input class="inp" type="text" id="np-wh" name="np_warehouse_name" value="{{ form.get('np_warehouse_name', '') }}" autocomplete="off" placeholder="Номер або вулиця" role="combobox" aria-expanded="false" aria-controls="np-wh-list"{% if not form.get('np_city_ref') %} disabled{% endif %}{{ inv('np_warehouse') }}>
+          <ul class="ac__list" id="np-wh-list" role="listbox" hidden></ul>
+          <input type="hidden" name="np_warehouse_ref" id="np-wh-ref" value="{{ form.get('np_warehouse_ref', '') }}">
+          {{ err('np_warehouse') }}
+        </div>
+      </div>
+      <p class="note">🤝 З Новою Поштою у нас договірні умови — доставка дешевша за звичайним тарифом.</p>
+      <div class="small muted" id="np-status" aria-live="polite"></div>
+    </div>
 
-<aside class="summary">
-  <h2>Ваше замовлення</h2>
-  <ul class="summary__list">
-  {% for line in cart.lines %}
-    <li><span>{{ line.variant.title }}{% if line.variant.options_label %} <span class="small muted">{{ line.variant.options_label }}</span>{% endif %} — {{ line.qty }} шт × {{ line.price|money }}</span><b>{{ line.total|money }} грн</b></li>
-  {% endfor %}
-  </ul>
-  <div class="summary__total">Сума: <b>{{ cart.total|money }} грн</b></div>
-  {% if cart.has_backorder %}<p class="small">Частина товарів під замовлення — менеджер уточнить терміни.</p>{% endif %}
-  <a class="small" href="/cart">Змінити кошик</a>
-</aside>
+    <div data-delivery="ukrposhta"{% if dm != 'ukrposhta' %} hidden{% endif %}>
+      <div class="grid2">
+        <div class="f">
+          <label class="lbl" for="up-city">Населений пункт <i>*</i></label>
+          <input class="inp" id="up-city" name="up_city" value="{{ form.get('up_city', '') }}" placeholder="Львів" maxlength="200"{{ inv('up_city') }}>
+          {{ err('up_city') }}
+        </div>
+        <div class="f">
+          <label class="lbl" for="up-branch">Індекс або адреса відділення <i>*</i></label>
+          <input class="inp" id="up-branch" name="up_branch" value="{{ form.get('up_branch', '') }}" placeholder="79000" maxlength="300"{{ inv('up_branch') }}>
+          {{ err('up_branch') }}
+        </div>
+      </div>
+    </div>
+
+    <div class="f">
+      <span class="lbl">Спосіб оплати <em>(необов'язково)</em></span>
+      {% set pm = form.get('payment_method', '') %}
+      <div class="opts" role="radiogroup" id="pay-opts">
+        <label class="opt" data-pay="cod"><input type="radio" name="payment_method" value="cod"{% if pm == 'cod' %} checked{% endif %}><span class="opt__dot"></span><span><span class="opt__t">Вже замовляли у нас</span><span class="opt__s">оплата при отриманні</span></span></label>
+        <label class="opt" data-pay="advance"><input type="radio" name="payment_method" value="advance"{% if pm == 'advance' %} checked{% endif %}><span class="opt__dot"></span><span><span class="opt__t">Перше замовлення</span><span class="opt__s">{{ settings.advance_amount|uah }} аванс, решта при отриманні</span></span></label>
+        <label class="opt" data-pay="full"><input type="radio" name="payment_method" value="full"{% if pm == 'full' %} checked{% endif %}><span class="opt__dot"></span><span><span class="opt__t">Повна оплата</span><span class="opt__s">переказ на рахунок</span></span></label>
+      </div>
+      {{ err('payment_method') }}
+    </div>
+
+    <div class="f">
+      <label class="lbl" for="f-comment">Коментар <em>(необов'язково)</em></label>
+      <textarea class="inp" id="f-comment" name="comment" rows="3" maxlength="1000" placeholder="Особливі побажання, час дзвінка…">{{ form.get('comment', '') }}</textarea>
+    </div>
+
+    <button class="btn btn--primary btn--block">Підтвердити замовлення →</button>
+    <p class="legal">Натискаючи кнопку, ви погоджуєтесь з <a href="/privacy" target="_blank">умовами обробки персональних даних</a>.<br>Менеджер зв'яжеться з вами протягом 30 хвилин у робочі години.</p>
+  </form>
 </div>
 {% endblock %}
 {% block scripts %}<script src="/static/js/checkout.js?v={{ static_v }}" defer></script>{% endblock %}

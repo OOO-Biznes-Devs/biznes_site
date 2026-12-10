@@ -9,8 +9,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from app.config import get_settings
 from app.db import SessionLocal
 from app.logging_setup import setup_logging
-from app.routers import account, api_np, pages, seo, shop
-from app.services.auth import current_account
+from app.routers import api_np, pages, seo, shop
 from app.web import STATIC_DIR, render
 
 log = logging.getLogger("app")
@@ -31,7 +30,7 @@ def create_app() -> FastAPI:
     # В проде статику отдаёт nginx; это — для локальной разработки.
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
-    for r in (pages.router, shop.router, account.router, account.tg_router, api_np.router, seo.router):
+    for r in (pages.router, shop.router, api_np.router, seo.router):
         app.include_router(r)
 
     @app.exception_handler(HTTPException)
@@ -52,14 +51,12 @@ def create_app() -> FastAPI:
 
 async def _error_page(request: Request, status: int, detail: str | None):
     async with SessionLocal() as session:
-        account = await current_account(request, session)
         title = "Сторінку не знайдено" if status == 404 else "Помилка"
         message = detail if status != 404 and isinstance(detail, str) else None
         return await render(
             request,
             "error.html",
             session,
-            account,
             status_code=status,
             title=title,
             message=message,

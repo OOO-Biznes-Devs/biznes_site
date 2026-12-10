@@ -8,9 +8,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
-from app.models import Account, Variant
+from app.models import Variant
 from app.services.availability import Availability, availability
-from app.services.pricing import unit_price
+from app.services.utils import money
 
 SESSION_KEY = "cart"
 
@@ -41,7 +41,6 @@ class CartLine:
     variant: Variant
     qty: int
     price: Decimal
-    retail_price: Decimal
     avail: Availability
 
     @property
@@ -64,8 +63,9 @@ class CartView:
         return sum((line.total for line in self.lines), Decimal("0.00"))
 
     @property
-    def retail_total(self) -> Decimal:
-        return sum((line.retail_price * line.qty for line in self.lines), Decimal("0.00"))
+    def spool_count(self) -> int:
+        """«Всього котушок»: единицы товаров с весом катушки (без аксесуарів)."""
+        return sum(line.qty for line in self.lines if line.variant.weight_g)
 
     @property
     def count(self) -> int:
@@ -76,7 +76,7 @@ class CartView:
         return any(line.backorder_qty for line in self.lines)
 
 
-async def load_cart(session: AsyncSession, request: Request, account: Account | None, *, fix: bool = True) -> CartView:
+async def load_cart(session: AsyncSession, request: Request, *, fix: bool = True) -> CartView:
     """Собирает корзину с актуальными ценами и остатками.
 
     Если товар исчез или остаток уменьшился, количество поправляется
@@ -114,8 +114,7 @@ async def load_cart(session: AsyncSession, request: Request, account: Account | 
             CartLine(
                 variant=variant,
                 qty=qty,
-                price=unit_price(variant, account),
-                retail_price=unit_price(variant, None),
+                price=money(variant.price),
                 avail=avail,
             )
         )

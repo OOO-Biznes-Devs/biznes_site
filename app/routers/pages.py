@@ -8,13 +8,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
 from app.db import get_session
-from app.models import Account, StockSubscription, Variant
+from app.models import StockSubscription, Variant
 from app.services import catalog
 from app.services.audit import audit
-from app.services.auth import check_csrf, current_account
 from app.services.availability import availability
-from app.services.pricing import unit_price
-from app.services.utils import InvalidPhone, normalize_phone
+from app.services.security import check_csrf
+from app.services.utils import InvalidPhone, money, normalize_phone
 from app.web import flash, render
 
 router = APIRouter()
@@ -24,10 +23,9 @@ router = APIRouter()
 async def home(
     request: Request,
     session: AsyncSession = Depends(get_session),
-    account: Account | None = Depends(current_account),
 ):
     cards = await catalog.product_cards(session, f=catalog.Filters(in_stock=True))
-    return await render(request, "index.html", session, account, cards=cards[:12])
+    return await render(request, "index.html", session, cards=cards[:12])
 
 
 @router.get("/catalog/{slug}")
@@ -35,7 +33,6 @@ async def category_page(
     slug: str,
     request: Request,
     session: AsyncSession = Depends(get_session),
-    account: Account | None = Depends(current_account),
 ):
     category = await catalog.category_by_slug(session, slug)
     if category is None:
@@ -46,7 +43,6 @@ async def category_page(
         request,
         "category.html",
         session,
-        account,
         category=category,
         cards=cards,
         filters=f,
@@ -60,11 +56,10 @@ async def search(
     request: Request,
     q: str = "",
     session: AsyncSession = Depends(get_session),
-    account: Account | None = Depends(current_account),
 ):
     q = " ".join(q.split())[:80]
     cards = await catalog.product_cards(session, search=q) if len(q) >= 2 else []
-    return await render(request, "search.html", session, account, q=q, cards=cards, noindex=True)
+    return await render(request, "search.html", session, q=q, cards=cards, noindex=True)
 
 
 @router.get("/product/{slug}")
@@ -73,7 +68,6 @@ async def product_page(
     request: Request,
     sku: str | None = None,
     session: AsyncSession = Depends(get_session),
-    account: Account | None = Depends(current_account),
 ):
     product = await catalog.product_by_slug(session, slug)
     variants = [v for v in product.variants if v.is_active] if product else []
@@ -83,7 +77,7 @@ async def product_page(
     if selected is None:
         selected = next((v for v in variants if availability(v).can_buy), variants[0])
     avail = availability(selected)
-    price = unit_price(selected, account)
+    price = money(selected.price)
     settings = get_settings()
     canonical = f"{settings.site_url}/product/{product.slug}"
 
@@ -118,12 +112,10 @@ async def product_page(
         request,
         "product.html",
         session,
-        account,
         product=product,
         variant=selected,
         avail=avail,
         price=price,
-        retail_price=unit_price(selected, None),
         options=catalog.option_groups(variants, selected),
         image=image,
         json_ld=json.dumps(json_ld, ensure_ascii=False).replace("</", "<\\/"),
@@ -138,7 +130,6 @@ async def subscribe(
     contact: str = Form(""),
     csrf_token: str = Form(""),
     session: AsyncSession = Depends(get_session),
-    account: Account | None = Depends(current_account),
 ):
     """«Повідомити про появу»: телефон, email или @telegram."""
     check_csrf(request, csrf_token)
@@ -159,7 +150,7 @@ async def subscribe(
         return RedirectResponse(back, status_code=303)
     await session.execute(
         pg_insert(StockSubscription)
-        .values(variant_id=variant.id, contact=contact, account_id=account.id if account else None)
+        .values(variant_id=variant.id, contact=contact)
         .on_conflict_do_nothing(
             index_elements=[StockSubscription.variant_id, StockSubscription.contact],
             index_where=StockSubscription.notified_at.is_(None),
@@ -171,8 +162,6 @@ async def subscribe(
         entity="variant",
         entity_id=variant.id,
         request=request,
-        actor_type="account" if account else "customer",
-        actor_id=account.id if account else None,
     )
     await session.commit()
     flash(request, "Дякуємо! Повідомимо, щойно товар з'явиться.", "ok")
@@ -183,18 +172,16 @@ async def subscribe(
 async def delivery_payment(
     request: Request,
     session: AsyncSession = Depends(get_session),
-    account: Account | None = Depends(current_account),
 ):
-    return await render(request, "delivery_payment.html", session, account)
+    return await render(request, "delivery_payment.html", session)
 
 
 @router.get("/privacy")
 async def privacy(
     request: Request,
     session: AsyncSession = Depends(get_session),
-    account: Account | None = Depends(current_account),
 ):
-    return await render(request, "privacy.html", session, account)
+    return await render(request, "privacy.html", session)
 
 
 @router.get("/healthz", include_in_schema=False)
