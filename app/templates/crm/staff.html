@@ -1,0 +1,35 @@
+{% extends "crm/base.html" %}
+{% from "crm/_m.html" import csrf_field with context %}
+{% block title %}Співробітники{% endblock %}
+{% block content %}
+<h1>Співробітники</h1>
+<p class="muted small">Ролі: <b>Власник</b> — усе; <b>Менеджер</b> — замовлення, оплати, клієнти, товари; <b>Комірник</b> — склад, відвантаження, повернення;
+  <b>Бухгалтер</b> — фінанси, звіти, перегляд клієнтів. Telegram ID — щоб у журналі дії з ботів підписувались ім'ям
+  (доступ до ботів задається в .env: TG_MANAGER_IDS / TG_WAREHOUSE_IDS).</p>
+{% for p in people %}<form id="sf-{{ p.id }}" method="post" action="/crm/staff/{{ p.id }}">{{ csrf_field() }}</form>{% endfor %}
+<table class="t">
+  <thead><tr><th>Логін</th><th>Ім'я</th><th>Роль</th><th>Telegram ID</th><th>Активний</th><th>Новий пароль</th><th>Останній вхід</th><th></th></tr></thead>
+  {% for p in people %}{% set fid = 'sf-%d'|format(p.id) %}
+  <tr class="{{ 'muted' if not p.is_active }}">
+    <td><code>{{ p.login }}</code></td>
+    <td><input form="{{ fid }}" name="name" value="{{ p.name }}" size="14"></td>
+    <td><select form="{{ fid }}" name="role">{% for k, v in roles.items() %}<option value="{{ k }}" {{ 'selected' if k == p.role }}>{{ v }}</option>{% endfor %}</select></td>
+    <td><input form="{{ fid }}" name="telegram_id" value="{{ p.telegram_id or '' }}" size="11"></td>
+    <td><input form="{{ fid }}" type="checkbox" name="is_active" value="1" {{ 'checked' if p.is_active }}></td>
+    <td><input form="{{ fid }}" type="password" name="password" autocomplete="new-password" placeholder="не змінювати" size="12"></td>
+    <td>{{ p.last_login_at|dt }}</td>
+    <td><button class="btn small" form="{{ fid }}">Зберегти</button></td>
+  </tr>
+  {% endfor %}
+</table>
+<section class="card">
+  <h2>Додати співробітника</h2>
+  <form method="post" action="/crm/staff" class="inline">{{ csrf_field() }}
+    <input name="login" placeholder="логін (латиницею)" required><input name="name" placeholder="Ім'я" required>
+    <select name="role">{% for k, v in roles.items() %}<option value="{{ k }}" {{ 'selected' if k == 'manager' }}>{{ v }}</option>{% endfor %}</select>
+    <input name="telegram_id" placeholder="Telegram ID (необов'язково)">
+    <input type="password" name="password" placeholder="Пароль (від 10 символів)" autocomplete="new-password" required>
+    <button class="btn primary">Додати</button>
+  </form>
+</section>
+{% endblock %}

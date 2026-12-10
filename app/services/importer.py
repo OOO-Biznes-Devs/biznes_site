@@ -165,10 +165,20 @@ def read_rows(path: Path) -> list[dict]:
 
 
 async def import_catalog(
-    session: AsyncSession, path: Path, *, dry_run: bool = False, source: str = "cli"
+    session: AsyncSession,
+    path: Path,
+    *,
+    dry_run: bool = False,
+    source: str = "cli",
+    staff_id: int | None = None,
+    file_name: str | None = None,
 ) -> ImportResult:
-    """Импорт в одной транзакции. При dry_run всё откатывается."""
+    """Импорт в одной транзакции. При dry_run всё откатывается.
+
+    staff_id — сотрудник CRM (для журнала); file_name — исходное имя загруженного файла.
+    """
     result = ImportResult(dry_run=dry_run)
+    name = file_name or path.name
     rows = read_rows(path)
     result.rows_total = len(rows)
 
@@ -275,8 +285,9 @@ async def import_catalog(
                                 type="import",
                                 qty=diff,
                                 on_hand_after=qty,
-                                reason=f"Імпорт {path.name}",
+                                reason=f"Імпорт {name}",
                                 source=source,
+                                staff_id=staff_id,
                             )
                         )
                         result.stock_changes += 1
@@ -295,7 +306,7 @@ async def import_catalog(
     digest = hashlib.sha256(path.read_bytes()).hexdigest()
     session.add(
         ImportBatch(
-            file_name=path.name,
+            file_name=name,
             file_sha256=digest,
             dry_run=dry_run,
             rows_total=result.rows_total,
@@ -307,10 +318,11 @@ async def import_catalog(
         session,
         action="catalog.import",
         entity="import",
-        actor_type="staff",
+        actor_type="user" if staff_id else "system",
+        actor_id=staff_id,
         source=source,
         data={
-            "file": path.name,
+            "file": name,
             "dry_run": dry_run,
             "created": result.created,
             "updated": result.updated,

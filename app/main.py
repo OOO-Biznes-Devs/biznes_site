@@ -6,6 +6,8 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException
 from starlette.middleware.sessions import SessionMiddleware
 
+from app import crm
+from app.api_v1 import api as api_v1
 from app.config import get_settings
 from app.db import SessionLocal
 from app.logging_setup import setup_logging
@@ -30,8 +32,9 @@ def create_app() -> FastAPI:
     # В проде статику отдаёт nginx; это — для локальной разработки.
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
-    for r in (pages.router, shop.router, api_np.router, seo.router):
+    for r in (pages.router, shop.router, api_np.router, seo.router, crm.router, crm.home_router):
         app.include_router(r)
+    app.mount("/api/v1", api_v1)
 
     @app.exception_handler(HTTPException)
     async def http_error(request: Request, exc: HTTPException):

@@ -1,0 +1,28 @@
+{% extends "crm/base.html" %}
+{% block title %}Головна{% endblock %}
+{% block content %}
+<h1>Сьогодні</h1>
+<div class="tiles">
+  <a class="tile" href="/crm/orders?status=created"><b>{{ counts.get('created', 0) }}</b>Нові (створені)</a>
+  <a class="tile" href="/crm/orders?status=confirmed"><b>{{ counts.get('confirmed', 0) }}</b>Чекають оплату</a>
+  <a class="tile" href="/crm/orders?to_ship=1"><b>{{ to_ship }}</b>До відвантаження</a>
+  <a class="tile" href="/crm/orders"><b>{{ new_today }}</b>Замовлень за добу</a>
+  {% if can('finance.view') %}<a class="tile" href="/crm/finance/cod"><b>{{ cod_count }}</b>Наложка не надійшла · {{ cod_sum|money }} грн</a>{% endif %}
+</div>
+<div class="cols">
+  <section class="card">
+    <h2>Чекають товар (під замовлення)</h2>
+    {% for o in backorders %}
+      <div class="row"><a href="/crm/orders/{{ o.number }}">{{ o.number }}</a> · {{ o.full_name }} · {{ o.status_label }}</div>
+    {% else %}<p class="muted">Немає</p>{% endfor %}
+  </section>
+  <section class="card">
+    <h2>Закінчується (вільно ≤ 2)</h2>
+    <table class="t">
+    {% for v in low %}
+      <tr><td><code>{{ v.sku }}</code></td><td>{{ v.title }}</td><td class="num">{{ v.stock.available if v.stock else 0 }}</td></tr>
+    {% else %}<tr><td class="muted">Усе в достатку</td></tr>{% endfor %}
+    </table>
+  </section>
+</div>
+{% endblock %}

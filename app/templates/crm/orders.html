@@ -1,0 +1,33 @@
+{% extends "crm/base.html" %}
+{% from "crm/_m.html" import status, pager, exports, period with context %}
+{% block title %}Замовлення{% endblock %}
+{% block content %}
+<div class="head"><h1>Замовлення</h1>{{ exports(request) }}</div>
+<form class="filters" method="get">
+  <input name="q" value="{{ f.q }}" placeholder="Номер, телефон або ім'я" autofocus>
+  <select name="status">
+    <option value="">Усі статуси</option>
+    {% for k, label in statuses.items() %}<option value="{{ k }}" {{ 'selected' if f.status == k }}>{{ label }}</option>{% endfor %}
+  </select>
+  {{ period(f.date_from, f.date_to) }}
+  <label class="chk"><input type="checkbox" name="to_ship" value="1" {{ 'checked' if f.to_ship }}> до відвантаження</label>
+  <button class="btn">Знайти</button>
+</form>
+<table class="t">
+  <thead><tr><th>Номер</th><th>Дата</th><th>Клієнт</th><th>Доставка</th><th>Оплата</th><th class="num">Сума</th><th>Статус</th></tr></thead>
+  <tbody>
+  {% for o in orders %}
+    <tr class="{{ 'warn' if o.has_backorder and o.status != 'cancelled' }}">
+      <td><a href="/crm/orders/{{ o.number }}"><b>{{ o.number }}</b></a></td>
+      <td>{{ o.created_at|dt }}</td>
+      <td>{{ o.full_name }}<br><small class="muted">{{ o.recipient_phone }}</small></td>
+      <td>{{ o.delivery_label }}<br><small class="muted">{{ o.city_name }}</small></td>
+      <td><small>{{ o.payment_label }}</small></td>
+      <td class="num">{{ o.items_total|money }}</td>
+      <td>{{ status(o) }}{% if o.has_backorder and o.status != 'cancelled' %}<br><small class="warn-t">під замовлення</small>{% endif %}</td>
+    </tr>
+  {% else %}<tr><td colspan="7" class="muted">Нічого не знайдено</td></tr>{% endfor %}
+  </tbody>
+</table>
+{{ pager(page) }}
+{% endblock %}

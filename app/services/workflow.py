@@ -1,4 +1,4 @@
-"""Действия сотрудников над заказом (вызываются из ботов) и автоотмена.
+"""Действия сотрудников над заказом (из ботов и из CRM) и автоотмена.
 
 Каждое действие:
 - блокирует строку заказа (SELECT … FOR UPDATE) — два нажатия одновременно не сломают статус;
@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from sqlalchemy import or_, select
@@ -27,7 +28,48 @@ class WorkflowError(Exception):
     """Действие невозможно; текст показывается сотруднику."""
 
 
-async def _lock_order(session: AsyncSession, order_id: int) -> Order:
+@dataclass(frozen=True)
+class Actor:
+    """Кто выполняет действие.
+
+    type: staff — Telegram ID из бота; user — сотрудник CRM (staff.id); system — фоновые задачи.
+    """
+
+    type: str
+    id: int | None
+    source: str
+
+    @property
+    def tg_id(self) -> int | None:
+        return self.id if self.type == "staff" else None
+
+
+SYSTEM = Actor("system", None, "worker")
+
+
+def as_actor(who: int | Actor | None, source: str) -> Actor:
+    """Боты передают Telegram ID числом, CRM — готовый Actor."""
+    if isinstance(who, Actor):
+        return who
+    if who is None:
+        return SYSTEM
+    return Actor("staff", who, source)
+
+
+def _audit(session: AsyncSession, actor: Actor, action: str, order: Order, data: dict | None = None) -> None:
+    audit(
+        session,
+        action=action,
+        entity="order",
+        entity_id=order.id,
+        actor_type=actor.type,
+        actor_id=actor.id,
+        source=actor.source,
+        data=data,
+    )
+
+
+async def lock_order(session: AsyncSession, order_id: int) -> Order:
     order = await session.scalar(
         select(Order).where(Order.id == order_id).with_for_update().execution_options(populate_existing=True)
     )
@@ -36,29 +78,21 @@ async def _lock_order(session: AsyncSession, order_id: int) -> Order:
     return order
 
 
-def _refresh_cards(session: AsyncSession, order: Order) -> None:
+def refresh_cards(session: AsyncSession, order: Order) -> None:
     enqueue(session, "manager", "refresh", order.id)
     enqueue(session, "warehouse", "refresh", order.id)
 
 
-async def confirm_order(session: AsyncSession, order_id: int, staff_id: int) -> Order:
+async def confirm_order(session: AsyncSession, order_id: int, staff_id: int | Actor) -> Order:
     """Менеджер связался с клиентом: «Створений» → «Підтверджене (чекає сплату)»."""
     try:
-        order = await _lock_order(session, order_id)
+        order = await lock_order(session, order_id)
         if order.status != "created":
             raise WorkflowError(f"Не можна підтвердити: статус «{order.status_label}»")
         order.status = "confirmed"
         order.confirmed_at = datetime.now(UTC)
-        audit(
-            session,
-            action="order.confirmed",
-            entity="order",
-            entity_id=order.id,
-            actor_type="staff",
-            actor_id=staff_id,
-            source="bot_manager",
-        )
-        _refresh_cards(session, order)
+        _audit(session, as_actor(staff_id, "bot_manager"), "order.confirmed", order)
+        refresh_cards(session, order)
         await session.commit()
         return order
     except Exception:
@@ -66,14 +100,15 @@ async def confirm_order(session: AsyncSession, order_id: int, staff_id: int) -> 
         raise
 
 
-async def confirm_payment(session: AsyncSession, order_id: int, staff_id: int) -> Order:
+async def confirm_payment(session: AsyncSession, order_id: int, staff_id: int | Actor) -> Order:
     """Оплата получена (или наложка согласована) → «Оплачене», заказ уходит кладовщику.
 
     После этого заказ отменить нельзя. На этапе «Нова Пошта» здесь же
     будет ставиться задача на создание ТТН.
     """
+    actor = as_actor(staff_id, "bot_manager")
     try:
-        order = await _lock_order(session, order_id)
+        order = await lock_order(session, order_id)
         if order.status not in CANCELLABLE_STATUSES:
             raise WorkflowError(f"Оплату вже підтверджено або замовлення закрите: «{order.status_label}»")
         now = datetime.now(UTC)
@@ -81,16 +116,13 @@ async def confirm_payment(session: AsyncSession, order_id: int, staff_id: int) -
             order.confirmed_at = now
         order.status = "paid"
         order.payment_confirmed_at = now
-        order.payment_confirmed_by = staff_id
-        audit(
+        order.payment_confirmed_by = actor.tg_id
+        _audit(
             session,
-            action="order.payment_confirmed",
-            entity="order",
-            entity_id=order.id,
-            actor_type="staff",
-            actor_id=staff_id,
-            source="bot_manager",
-            data={"payment_method": order.payment_method, "total": str(order.items_total)},
+            actor,
+            "order.payment_confirmed",
+            order,
+            {"payment_method": order.payment_method, "total": str(order.items_total)},
         )
         enqueue(session, "manager", "refresh", order.id)
         enqueue(session, "warehouse", "order_card", order.id, header="📦 Зібрати замовлення")
@@ -101,7 +133,7 @@ async def confirm_payment(session: AsyncSession, order_id: int, staff_id: int) -
         raise
 
 
-async def _release_reserve(session: AsyncSession, order: Order) -> None:
+async def release_reserve(session: AsyncSession, order: Order) -> None:
     items = [i for i in order.items if i.qty_reserved > 0]
     if not items:
         return
@@ -125,27 +157,18 @@ async def _release_reserve(session: AsyncSession, order: Order) -> None:
 
 
 async def cancel_order(
-    session: AsyncSession, order_id: int, staff_id: int | None, reason: str, *, commit: bool = True
+    session: AsyncSession, order_id: int, staff_id: int | Actor | None, reason: str, *, commit: bool = True
 ) -> Order:
     """Отмена до подтверждения оплаты; резерв снимается. После оплаты — запрещено."""
     try:
-        order = await _lock_order(session, order_id)
+        order = await lock_order(session, order_id)
         if order.status not in CANCELLABLE_STATUSES:
             raise WorkflowError(f"Замовлення не можна скасувати: «{order.status_label}»")
-        await _release_reserve(session, order)
+        await release_reserve(session, order)
         order.status = "cancelled"
         order.cancelled_at = datetime.now(UTC)
         order.cancel_reason = reason
-        audit(
-            session,
-            action="order.cancelled",
-            entity="order",
-            entity_id=order.id,
-            actor_type="staff" if staff_id else "system",
-            actor_id=staff_id,
-            source="bot_manager" if staff_id else "worker",
-            data={"reason": reason},
-        )
+        _audit(session, as_actor(staff_id, "bot_manager"), "order.cancelled", order, {"reason": reason})
         enqueue(session, "manager", "refresh", order.id)
         if commit:
             await session.commit()
@@ -183,26 +206,19 @@ async def auto_cancel_expired(session: AsyncSession, now: datetime | None = None
     return cancelled
 
 
-async def mark_assembled(session: AsyncSession, order_id: int, staff_id: int) -> Order:
+async def mark_assembled(session: AsyncSession, order_id: int, staff_id: int | Actor) -> Order:
     """Кладовщик собрал заказ."""
+    actor = as_actor(staff_id, "bot_warehouse")
     try:
-        order = await _lock_order(session, order_id)
+        order = await lock_order(session, order_id)
         if order.status != "paid":
             raise WorkflowError(f"Збирати можна лише оплачене замовлення: «{order.status_label}»")
         if order.assembled_at is not None:
             raise WorkflowError("Замовлення вже позначено як зібране")
         order.assembled_at = datetime.now(UTC)
-        order.assembled_by = staff_id
-        audit(
-            session,
-            action="order.assembled",
-            entity="order",
-            entity_id=order.id,
-            actor_type="staff",
-            actor_id=staff_id,
-            source="bot_warehouse",
-        )
-        _refresh_cards(session, order)
+        order.assembled_by = actor.tg_id
+        _audit(session, actor, "order.assembled", order)
+        refresh_cards(session, order)
         enqueue(session, "manager", "text", order.id, text=f"✅ {order.number} зібрано на складі.")
         await session.commit()
         return order
@@ -211,25 +227,22 @@ async def mark_assembled(session: AsyncSession, order_id: int, staff_id: int) ->
         raise
 
 
-async def report_missing(session: AsyncSession, order_id: int, item_id: int, staff_id: int) -> OrderItem:
+async def report_missing(session: AsyncSession, order_id: int, item_id: int, staff_id: int | Actor) -> OrderItem:
     """Кладовщик: позиции нет в наличии → сообщение менеджеру."""
     try:
-        order = await _lock_order(session, order_id)
+        order = await lock_order(session, order_id)
         item = next((i for i in order.items if i.id == item_id), None)
         if item is None:
             raise WorkflowError("Позицію не знайдено")
         if order.assembled_at is not None:
             raise WorkflowError("Замовлення вже зібране")
         item.missing_reported_at = datetime.now(UTC)
-        audit(
+        _audit(
             session,
-            action="order.item_missing",
-            entity="order",
-            entity_id=order.id,
-            actor_type="staff",
-            actor_id=staff_id,
-            source="bot_warehouse",
-            data={"sku": item.sku, "qty": item.qty_ordered},
+            as_actor(staff_id, "bot_warehouse"),
+            "order.item_missing",
+            order,
+            {"sku": item.sku, "qty": item.qty_ordered},
         )
         enqueue(
             session,
@@ -239,7 +252,7 @@ async def report_missing(session: AsyncSession, order_id: int, item_id: int, sta
             text=f"⚠️ {order.number}: на складі немає «{item.title}» ({item.qty_ordered} шт). "
             f"Зв'яжіться з клієнтом {order.full_name}, {order.recipient_phone}.",
         )
-        _refresh_cards(session, order)
+        refresh_cards(session, order)
         await session.commit()
         return item
     except Exception:

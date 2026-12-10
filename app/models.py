@@ -6,13 +6,14 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     ForeignKey,
     Index,
@@ -161,6 +162,8 @@ class StockMovement(TimestampMixin, Base):
     reason: Mapped[str] = mapped_column(Text, default="")
     order_id: Mapped[int | None] = mapped_column(ForeignKey("order.id"))
     source: Mapped[str] = mapped_column(String(32), default="")
+    staff_id: Mapped[int | None] = mapped_column(ForeignKey("staff.id"))
+    shipment_id: Mapped[int | None] = mapped_column(ForeignKey("shipment.id"))
 
 
 class StockSubscription(TimestampMixin, Base):
@@ -198,6 +201,14 @@ class Customer(TimestampMixin, Base):
     phone: Mapped[str] = mapped_column(String(13), unique=True)
     first_name: Mapped[str] = mapped_column(String(64), default="")
     last_name: Mapped[str] = mapped_column(String(64), default="")
+    # CRM: партнёры приводят клиентов и получают комиссию с отгруженного
+    is_partner: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    commission_percent: Mapped[Decimal] = mapped_column(Numeric(5, 2), default=Decimal("0"), server_default="0")
+    note: Mapped[str] = mapped_column(Text, default="", server_default="")
+
+    @property
+    def full_name(self) -> str:
+        return f"{self.first_name} {self.last_name}".strip() or self.phone
 
 
 # ----------------------------------------------------------------- заказы
@@ -268,8 +279,15 @@ class Order(TimestampMixin, Base):
     assembled_by: Mapped[int | None] = mapped_column(BigInteger)  # Telegram ID кладовщика
     cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     cancel_reason: Mapped[str] = mapped_column(Text, default="")
+    # CRM
+    internal_note: Mapped[str] = mapped_column(Text, default="", server_default="")
+    partner_id: Mapped[int | None] = mapped_column(ForeignKey("customer.id"), index=True)
+    partner_percent: Mapped[Decimal] = mapped_column(Numeric(5, 2), default=Decimal("0"), server_default="0")
 
     items: Mapped[list[OrderItem]] = relationship(back_populates="order", order_by="OrderItem.id", lazy="selectin")
+    # selectin, а не joined: FOR UPDATE несовместим с outer join
+    customer: Mapped[Customer] = relationship(foreign_keys=[customer_id], lazy="selectin")
+    partner: Mapped[Customer | None] = relationship(foreign_keys=[partner_id], lazy="selectin")
 
     @property
     def status_label(self) -> str:
@@ -310,6 +328,7 @@ class OrderItem(Base):
         CheckConstraint("qty_shipped >= 0", name="qty_shipped_nonneg"),
         CheckConstraint("qty_reserved >= 0", name="qty_reserved_nonneg"),
         CheckConstraint("qty_shipped <= qty_ordered", name="shipped_le_ordered"),
+        CheckConstraint("qty_returned >= 0 AND qty_returned <= qty_shipped", name="returned_le_shipped"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -322,6 +341,7 @@ class OrderItem(Base):
     qty_shipped: Mapped[int] = mapped_column(Integer, default=0)
     qty_reserved: Mapped[int] = mapped_column(Integer, default=0)
     missing_reported_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    qty_returned: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
     order: Mapped[Order] = relationship(back_populates="items")
 
@@ -331,8 +351,155 @@ class OrderItem(Base):
         return self.qty_ordered - self.qty_shipped
 
     @property
+    def qty_returnable(self) -> int:
+        return self.qty_shipped - self.qty_returned
+
+    @property
     def line_total(self) -> Decimal:
         return self.price * self.qty_ordered
+
+
+# ------------------------------------------------------ CRM: отгрузки, оплаты
+
+SHIPMENT_KINDS = {"shipment": "Відвантаження", "return": "Повернення"}
+
+
+class Shipment(TimestampMixin, Base):
+    """Документ отгрузки (частичной или полной) либо возврата по заказу.
+
+    Номер для людей: «S-001391/1». На этапе «Нова Пошта» сюда пишется ТТН.
+    """
+
+    __tablename__ = "shipment"
+    __table_args__ = (
+        CheckConstraint("kind IN ('shipment','return')", name="kind_valid"),
+        Index("uq_shipment_order_seq", "order_id", "kind", "seq", unique=True),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    order_id: Mapped[int] = mapped_column(ForeignKey("order.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(16), default="shipment")
+    seq: Mapped[int] = mapped_column(Integer)
+    ttn: Mapped[str] = mapped_column(String(32), default="")
+    comment: Mapped[str] = mapped_column(Text, default="")
+    restock: Mapped[bool] = mapped_column(Boolean, default=True)  # для возврата: товар вернулся на склад
+    staff_id: Mapped[int | None] = mapped_column(ForeignKey("staff.id"))
+
+    order: Mapped[Order] = relationship(lazy="joined")
+    items: Mapped[list[ShipmentItem]] = relationship(
+        back_populates="shipment", order_by="ShipmentItem.id", lazy="selectin"
+    )
+    staff: Mapped[Staff | None] = relationship(lazy="joined")
+
+    @property
+    def label(self) -> str:
+        suffix = f"/{self.seq}" if self.kind == "shipment" else f"/П{self.seq}"
+        return f"{self.order.number}{suffix}"
+
+    @property
+    def kind_label(self) -> str:
+        return SHIPMENT_KINDS.get(self.kind, self.kind)
+
+    @property
+    def total(self) -> Decimal:
+        return sum((i.line_total for i in self.items), Decimal("0"))
+
+
+class ShipmentItem(Base):
+    __tablename__ = "shipment_item"
+    __table_args__ = (CheckConstraint("qty > 0", name="qty_pos"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    shipment_id: Mapped[int] = mapped_column(ForeignKey("shipment.id", ondelete="CASCADE"), index=True)
+    order_item_id: Mapped[int] = mapped_column(ForeignKey("order_item.id"), index=True)
+    qty: Mapped[int] = mapped_column(Integer)
+
+    shipment: Mapped[Shipment] = relationship(back_populates="items")
+    order_item: Mapped[OrderItem] = relationship(lazy="joined")
+
+    @property
+    def line_total(self) -> Decimal:
+        return self.order_item.price * self.qty
+
+
+PAYMENT_KINDS = {
+    "payment": "Оплата / передоплата",
+    "cod": "Накладений платіж отримано",
+    "refund": "Повернення коштів клієнту",
+    "payout": "Виплата комісії партнеру",
+}
+PAYMENT_CHANNELS = {"bank": "Рахунок ФОП", "card": "Картка", "cash": "Готівка", "np": "Нова Пошта (НП)"}
+
+
+class Payment(TimestampMixin, Base):
+    """Движение денег, внесённое сотрудником. Интеграции с банком/РРО нет."""
+
+    __tablename__ = "payment"
+    __table_args__ = (
+        CheckConstraint("kind IN ('payment','cod','refund','payout')", name="kind_valid"),
+        CheckConstraint("channel IN ('bank','card','cash','np')", name="channel_valid"),
+        CheckConstraint("amount > 0", name="amount_pos"),
+        CheckConstraint("order_id IS NOT NULL OR customer_id IS NOT NULL", name="has_owner"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    order_id: Mapped[int | None] = mapped_column(ForeignKey("order.id"), index=True)
+    customer_id: Mapped[int | None] = mapped_column(ForeignKey("customer.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(16))
+    channel: Mapped[str] = mapped_column(String(16))
+    amount: Mapped[Decimal] = mapped_column(Money)
+    paid_on: Mapped[date] = mapped_column(Date, index=True)
+    note: Mapped[str] = mapped_column(Text, default="")
+    staff_id: Mapped[int | None] = mapped_column(ForeignKey("staff.id"))
+
+    order: Mapped[Order | None] = relationship(lazy="joined")
+    customer: Mapped[Customer | None] = relationship(lazy="joined")
+    staff: Mapped[Staff | None] = relationship(lazy="joined")
+
+    @property
+    def kind_label(self) -> str:
+        return PAYMENT_KINDS.get(self.kind, self.kind)
+
+    @property
+    def channel_label(self) -> str:
+        return PAYMENT_CHANNELS.get(self.channel, self.channel)
+
+    @property
+    def signed_amount(self) -> Decimal:
+        """Для баланса клиента: приход «+», возврат «−»."""
+        return -self.amount if self.kind == "refund" else self.amount
+
+
+# ------------------------------------------------------------ сотрудники
+
+STAFF_ROLES = {
+    "owner": "Власник",
+    "manager": "Менеджер",
+    "warehouse": "Комірник",
+    "accountant": "Бухгалтер",
+}
+
+
+class Staff(TimestampMixin, Base):
+    """Сотрудник с доступом в CRM."""
+
+    __tablename__ = "staff"
+    __table_args__ = (CheckConstraint("role IN ('owner','manager','warehouse','accountant')", name="role_valid"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    login: Mapped[str] = mapped_column(String(64), unique=True)
+    name: Mapped[str] = mapped_column(String(100))
+    role: Mapped[str] = mapped_column(String(16))
+    password_hash: Mapped[str] = mapped_column(String(255))
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    telegram_id: Mapped[int | None] = mapped_column(BigInteger, unique=True)
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Меняется при смене пароля/блокировке — старые сессии становятся недействительными.
+    session_version: Mapped[int] = mapped_column(Integer, default=1)
+
+    @property
+    def role_label(self) -> str:
+        return STAFF_ROLES.get(self.role, self.role)
 
 
 # ---------------------------------------------------------------- Telegram
@@ -386,10 +553,12 @@ class TgMessage(Base):
 
 class AuditLog(TimestampMixin, Base):
     __tablename__ = "audit_log"
+    __table_args__ = (Index("ix_audit_log_entity", "entity", "entity_id"),)
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
-    actor_type: Mapped[str] = mapped_column(String(16))  # customer / staff / system
-    actor_id: Mapped[int | None] = mapped_column(BigInteger)  # для staff — Telegram ID
+    # customer — id клиента; staff — Telegram ID (боты); user — staff.id (CRM); system; api
+    actor_type: Mapped[str] = mapped_column(String(16))
+    actor_id: Mapped[int | None] = mapped_column(BigInteger)
     action: Mapped[str] = mapped_column(String(64))
     entity: Mapped[str] = mapped_column(String(32))
     entity_id: Mapped[int | None] = mapped_column(Integer)

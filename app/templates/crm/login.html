@@ -1,0 +1,13 @@
+{% extends "crm/base.html" %}
+{% block title %}Вхід{% endblock %}
+{% block content %}
+<form method="post" action="/crm/login" class="card login">
+  <h1>Вхід у CRM</h1>
+  {% if error %}<div class="flash error">{{ error }}</div>{% endif %}
+  <input type="hidden" name="csrf_token" value="{{ csrf }}">
+  <input type="hidden" name="next" value="{{ next }}">
+  <label>Логін <input name="login" autocomplete="username" required autofocus></label>
+  <label>Пароль <input name="password" type="password" autocomplete="current-password" required></label>
+  <button class="btn primary">Увійти</button>
+</form>
+{% endblock %}

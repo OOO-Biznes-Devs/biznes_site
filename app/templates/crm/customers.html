@@ -1,0 +1,28 @@
+{% extends "crm/base.html" %}
+{% from "crm/_m.html" import csrf_field, pager, exports with context %}
+{% block title %}Клієнти{% endblock %}
+{% block content %}
+<div class="head"><h1>Клієнти та партнери</h1>{{ exports(request) }}</div>
+<form class="filters" method="get">
+  <input name="q" value="{{ q }}" placeholder="Ім'я, телефон, нотатка">
+  <label class="chk"><input type="checkbox" name="partners" value="1" {{ 'checked' if partners }}> лише партнери</label>
+  <button class="btn">Знайти</button>
+</form>
+<table class="t">
+  <thead><tr><th>Клієнт</th><th>Телефон</th><th class="num">Замовлень</th><th>Останнє</th><th>Партнер</th></tr></thead>
+  {% for c, n, last in rows %}
+  <tr><td><a href="/crm/customers/{{ c.id }}">{{ c.full_name }}</a>{% if c.note %}<br><small class="muted">{{ c.note|truncate(60) }}</small>{% endif %}</td>
+    <td>{{ c.phone }}</td><td class="num">{{ n or 0 }}</td><td>{{ last|dt }}</td>
+    <td>{% if c.is_partner %}так, {{ c.commission_percent }} %{% endif %}</td></tr>
+  {% else %}<tr><td colspan="5" class="muted">Нічого не знайдено</td></tr>{% endfor %}
+</table>
+{{ pager(page) }}
+{% if can('customers.edit') %}
+<details class="card"><summary>Додати клієнта або партнера вручну</summary>
+  <form method="post" action="/crm/customers/new" class="inline">{{ csrf_field() }}
+    <input name="phone" placeholder="Телефон" required><input name="first_name" placeholder="Ім'я"><input name="last_name" placeholder="Прізвище">
+    <label class="chk"><input type="checkbox" name="is_partner" value="1"> партнер</label><button class="btn">Додати</button>
+  </form>
+</details>
+{% endif %}
+{% endblock %}

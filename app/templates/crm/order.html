@@ -1,0 +1,209 @@
+{% extends "crm/base.html" %}
+{% from "crm/_m.html" import csrf_field, status with context %}
+{% block title %}{{ order.number }}{% endblock %}
+{% block content %}
+{% set editable = order.status in ('created', 'confirmed') %}
+{% set shippable = order.status == 'paid' %}
+<div class="head">
+  <h1>{{ order.number }} {{ status(order) }}</h1>
+  <span class="muted">створено {{ order.created_at|dt }}{% if order.status in ('created','confirmed') %} · автоскасування {{ order.auto_cancel_at|dt }}{% endif %}</span>
+</div>
+
+{% if can('orders.edit') and order.status in ('created', 'confirmed') %}
+<div class="actions card">
+  {% if order.status == 'created' %}
+  <form method="post" action="/crm/orders/{{ order.number }}/confirm">{{ csrf_field() }}<button class="btn">Підтвердити (зв'язались з клієнтом)</button></form>
+  {% endif %}
+  <form method="post" action="/crm/orders/{{ order.number }}/pay" data-confirm="Підтвердити оплату без внесення суми? Замовлення піде на склад, скасувати його вже не можна.">
+    {{ csrf_field() }}<button class="btn primary">Оплату підтверджено → на склад</button>
+  </form>
+  <form method="post" action="/crm/orders/{{ order.number }}/cancel" class="inline" data-confirm="Скасувати замовлення? Резерв буде знято.">
+    {{ csrf_field() }}<input name="reason" placeholder="Причина скасування"><button class="btn danger">Скасувати</button>
+  </form>
+</div>
+{% elif order.status in ('paid', 'shipped') %}
+<p class="note">Оплату підтверджено {{ order.payment_confirmed_at|dt }} — замовлення оформлене, скасувати його не можна. {% if order.assembled_at %}Зібрано на складі {{ order.assembled_at|dt }}.{% endif %}</p>
+{% elif order.status == 'cancelled' %}
+<p class="note bad">Скасовано {{ order.cancelled_at|dt }}: {{ order.cancel_reason }}</p>
+{% endif %}
+
+<div class="cols">
+<section class="card">
+  <h2>Отримувач і доставка</h2>
+  <dl class="kv">
+    <dt>Клієнт</dt><dd><a href="/crm/customers/{{ order.customer_id }}">{{ order.full_name }}</a> · <a href="tel:{{ order.recipient_phone }}">{{ order.recipient_phone }}</a></dd>
+    <dt>Доставка</dt><dd>{{ order.delivery_label }}{% if order.city_name %}: {{ order.city_name }}, {{ order.branch_name }}{% endif %}
+      {% if order.delivery_method == 'np' and not order.np_verified %}<span class="warn-t">(не перевірено в довіднику НП)</span>{% endif %}</dd>
+    <dt>Оплата</dt><dd>{{ order.payment_label }}</dd>
+    {% if order.prepay_amount %}<dt>Передоплата</dt><dd>{{ order.prepay_amount|money }} грн</dd>{% endif %}
+    {% if order.cod_amount %}<dt>Накладений платіж</dt><dd>{{ order.cod_amount|money }} грн</dd>{% endif %}
+    {% if order.comment %}<dt>Коментар клієнта</dt><dd>{{ order.comment }}</dd>{% endif %}
+  </dl>
+  {% if can('orders.edit') and order.status != 'cancelled' and not order.items|selectattr('qty_shipped')|list %}
+  <details><summary>Змінити дані отримувача</summary>
+    <form method="post" action="/crm/orders/{{ order.number }}/recipient" class="grid2">
+      {{ csrf_field() }}
+      <label>Ім'я <input name="first_name" value="{{ order.recipient_first_name }}" required></label>
+      <label>Прізвище <input name="last_name" value="{{ order.recipient_last_name }}" required></label>
+      <label>Телефон <input name="phone" value="{{ order.recipient_phone }}" required></label>
+      <label>Доставка <select name="delivery_method">{% for k, v in delivery_methods.items() %}<option value="{{ k }}" {{ 'selected' if k == order.delivery_method }}>{{ v }}</option>{% endfor %}</select></label>
+      <label>Місто <input name="city_name" value="{{ order.city_name }}"></label>
+      <label>Відділення / адреса <input name="branch_name" value="{{ order.branch_name }}"></label>
+      <label>Оплата {% if not editable %}<small>(після оплати не змінюється)</small>{% endif %}
+        <select name="payment_method" {{ 'disabled' if not editable }}><option value="">Не обрано</option>{% for k, v in payment_methods.items() %}<option value="{{ k }}" {{ 'selected' if k == order.payment_method }}>{{ v }}</option>{% endfor %}</select></label>
+      {% if not editable %}<input type="hidden" name="payment_method" value="{{ order.payment_method or '' }}">{% endif %}
+      <label class="wide">Коментар <input name="comment" value="{{ order.comment }}"></label>
+      <button class="btn">Зберегти</button>
+    </form>
+  </details>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>Гроші</h2>
+  <dl class="kv">
+    <dt>Сума замовлення</dt><dd>{{ money.total|money }} грн</dd>
+    <dt>Відвантажено на</dt><dd>{{ money.shipped_value|money }} грн</dd>
+    {% if money.returned_value %}<dt>Повернуто товару на</dt><dd>{{ money.returned_value|money }} грн</dd>{% endif %}
+    <dt>Внесено оплат</dt><dd>{{ money.paid|money }} грн</dd>
+    <dt>{{ 'Залишок до оплати' if money.due >= 0 else 'Переплата (повернути клієнту)' }}</dt><dd class="{{ 'warn-t' if money.due < 0 }}"><b>{{ (money.due if money.due >= 0 else -money.due)|money }} грн</b></dd>
+    <dt>Баланс клієнта</dt><dd>{{ balance.balance|money }} грн <small class="muted">(+ аванс, − борг)</small></dd>
+  </dl>
+  {% if payments %}
+  <table class="t small">
+    {% for p in payments %}<tr><td>{{ p.paid_on|d }}</td><td>{{ p.kind_label }}</td><td>{{ p.channel_label }}</td><td class="num">{{ p.signed_amount|money }}</td><td><small>{{ p.note }}</small></td></tr>{% endfor %}
+  </table>
+  {% endif %}
+  {% if can('finance.edit') and order.status != 'cancelled' %}
+  <details {{ 'open' if editable and not payments }}><summary>Внести платіж</summary>
+    <form method="post" action="/crm/orders/{{ order.number }}/payment" class="grid2">
+      {{ csrf_field() }}
+      <label>Тип <select name="kind">{% for k, v in payment_kinds.items() if k != 'payout' %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
+      <label>Спосіб <select name="channel">{% for k, v in channels.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
+      <label>Сума, грн <input name="amount" inputmode="decimal" value="{{ (order.prepay_amount or order.items_total)|money if editable else '' }}" required></label>
+      <label>Дата <input type="date" name="paid_on" value="{{ today }}" required></label>
+      <label class="wide">Коментар <input name="note" placeholder="напр. квитанція №…"></label>
+      {% if editable and can('orders.edit') %}<label class="chk wide"><input type="checkbox" name="confirm" value="1" checked> і підтвердити оплату (передати на склад)</label>{% endif %}
+      <button class="btn primary">Внести</button>
+    </form>
+  </details>
+  {% endif %}
+</section>
+</div>
+
+<section class="card">
+  <h2>Склад замовлення</h2>
+  <form method="post" action="/crm/orders/{{ order.number }}/{{ 'ship' if shippable else 'items' }}" id="items-form">
+  {{ csrf_field() }}
+  <table class="t items">
+    <thead><tr><th>Артикул</th><th>Товар</th><th class="num">Ціна</th><th class="num">Замовлено</th><th class="num">Відвантажено</th><th class="num">Залишилось</th><th class="num">Резерв</th>
+      {% if order.items|selectattr('qty_returned')|list %}<th class="num">Повернуто</th>{% endif %}
+      {% if shippable and can('orders.ship') %}<th class="num">До відвантаження</th>{% endif %}</tr></thead>
+    <tbody>
+    {% for i in order.items %}
+      {% set st = stocks.get(i.variant_id) %}
+      <tr class="{{ 'warn' if i.qty_reserved < i.qty_remaining and order.status != 'cancelled' }}">
+        <td><code>{{ i.sku }}</code></td>
+        <td>{{ i.title }}{% if i.missing_reported_at %}<br><small class="warn-t">склад: немає в наявності</small>{% endif %}
+          {% if st and i.qty_reserved < i.qty_remaining %}<br><small class="muted">вільно на складі: {{ st.available }}</small>{% endif %}</td>
+        <td class="num">{{ i.price|money }}</td>
+        <td class="num">
+          {% if editable and can('orders.edit') %}<input class="qty" type="number" min="0" max="999" name="iq_{{ i.id }}" value="{{ i.qty_ordered }}">{% else %}{{ i.qty_ordered }}{% endif %}
+        </td>
+        <td class="num">{{ i.qty_shipped }}</td>
+        <td class="num"><b>{{ i.qty_remaining }}</b></td>
+        <td class="num">{{ i.qty_reserved }}</td>
+        {% if order.items|selectattr('qty_returned')|list %}<td class="num">{{ i.qty_returned }}</td>{% endif %}
+        {% if shippable and can('orders.ship') %}
+        <td class="num">{% if i.qty_remaining %}
+          <span class="stepper"><button type="button" data-step="-1">−</button><input class="qty" type="number" name="ship_{{ i.id }}" min="0" max="{{ i.qty_remaining }}" value="{{ [i.qty_reserved, i.qty_remaining]|min }}"><button type="button" data-step="1">+</button></span>
+        {% else %}—{% endif %}</td>
+        {% endif %}
+      </tr>
+    {% endfor %}
+    </tbody>
+    <tfoot><tr><td colspan="2"><b>Разом</b></td><td></td><td class="num"><b>{{ order.items_total|money }} грн</b></td><td colspan="5"></td></tr></tfoot>
+  </table>
+  {% if shippable and can('orders.ship') %}
+    <div class="inline">
+      <input name="ttn" placeholder="ТТН (можна пізніше)" inputmode="numeric">
+      <input name="comment" placeholder="Коментар">
+      <button class="btn primary">Провести відвантаження</button>
+    </div>
+    <p class="muted small">Спершу списується резерв позиції, решта — з вільного залишку. Коли «Залишилось» = 0 по всіх позиціях, статус стане «Відправлене».</p>
+  {% elif editable and can('orders.edit') %}
+    <button class="btn">Зберегти кількості</button> <span class="muted small">0 — видалити позицію. Резерв і сума перерахуються.</span>
+  {% endif %}
+  </form>
+  {% if editable and can('orders.edit') %}
+  <form method="post" action="/crm/orders/{{ order.number }}/items/add" class="inline">
+    {{ csrf_field() }}<input name="sku" placeholder="Артикул" required><input name="qty" type="number" min="1" value="1" class="qty"><button class="btn">Додати позицію</button>
+  </form>
+  {% endif %}
+  {% if shippable and can('orders.edit') and order.items|selectattr('qty_shipped')|list %}
+  <details><summary>Закрити залишок (клієнт відмовився від недовантаженого)</summary>
+    <form method="post" action="/crm/orders/{{ order.number }}/close-remainder" class="inline" data-confirm="Прибрати невідвантажені кількості із замовлення?">
+      {{ csrf_field() }}<input name="reason" placeholder="Причина" required><button class="btn">Закрити залишок</button>
+    </form>
+  </details>
+  {% endif %}
+  {% if order.status in ('paid', 'shipped') and can('orders.ship') and order.items|selectattr('qty_returnable')|list %}
+  <details><summary>Оформити повернення товару</summary>
+    <form method="post" action="/crm/orders/{{ order.number }}/return" class="grid2">
+      {{ csrf_field() }}
+      {% for i in order.items if i.qty_returnable %}
+        <label>{{ i.sku }} — {{ i.title }} (макс. {{ i.qty_returnable }}) <input class="qty" type="number" name="ret_{{ i.id }}" min="0" max="{{ i.qty_returnable }}" value="0"></label>
+      {% endfor %}
+      <label class="wide">Причина <input name="reason" required placeholder="Відмова на пошті / брак / …"></label>
+      <label class="chk wide"><input type="checkbox" name="restock" value="1" checked> товар придатний — повернути на склад</label>
+      <button class="btn">Оформити повернення</button>
+    </form>
+    <p class="muted small">Гроші клієнту — окремим платежем «Повернення коштів».</p>
+  </details>
+  {% endif %}
+</section>
+
+{% if shipments %}
+<section class="card">
+  <h2>Відвантаження та повернення</h2>
+  <table class="t">
+    <thead><tr><th>Документ</th><th>Дата</th><th>Позиції</th><th class="num">Сума</th><th>ТТН / причина</th><th>Хто</th></tr></thead>
+    {% for sh in shipments %}
+    <tr>
+      <td>{{ sh.kind_label }} <b>{{ sh.label }}</b></td>
+      <td>{{ sh.created_at|dt }}</td>
+      <td><small>{% for it in sh.items %}{{ it.order_item.sku }} × {{ it.qty }}{{ ', ' if not loop.last }}{% endfor %}</small></td>
+      <td class="num">{{ sh.total|money }}</td>
+      <td>{% if sh.kind == 'shipment' %}
+        {% if can('orders.ship') %}<form method="post" action="/crm/shipments/{{ sh.id }}/ttn" class="inline">{{ csrf_field() }}<input name="ttn" value="{{ sh.ttn }}" placeholder="ТТН" inputmode="numeric" size="16"><button class="btn small">OK</button></form>
+        {% else %}{{ sh.ttn }}{% endif %}
+        {% else %}{{ sh.comment }} {{ '(на склад)' if sh.restock else '(списано)' }}{% endif %}</td>
+      <td><small>{{ sh.staff.name if sh.staff else '' }}</small></td>
+    </tr>
+    {% endfor %}
+  </table>
+</section>
+{% endif %}
+
+<div class="cols">
+<section class="card">
+  <h2>Нотатка та партнер</h2>
+  {% if can('orders.edit') %}
+  <form method="post" action="/crm/orders/{{ order.number }}/meta">
+    {{ csrf_field() }}
+    <label>Внутрішня нотатка (клієнт не бачить)<textarea name="internal_note" rows="3">{{ order.internal_note }}</textarea></label>
+    <label>Партнер, що привів клієнта
+      <select name="partner_id"><option value="">—</option>{% for p in partners %}<option value="{{ p.id }}" {{ 'selected' if p.id == order.partner_id }}>{{ p.full_name }} ({{ p.commission_percent }} %)</option>{% endfor %}</select></label>
+    {% if order.partner_id %}<p class="muted small">Комісія за цим замовленням: {{ order.partner_percent }} % від відвантаженого.</p>{% endif %}
+    <button class="btn">Зберегти</button>
+  </form>
+  {% else %}<p>{{ order.internal_note or '—' }}</p>{% endif %}
+</section>
+<section class="card">
+  <h2>Історія</h2>
+  <ul class="log">
+  {% for e in history %}<li><small class="muted">{{ e.created_at|dt }}</small> <b>{{ e.action }}</b> — {{ actors[e.id] }}{% if e.data.reason %}: {{ e.data.reason }}{% endif %}</li>{% endfor %}
+  </ul>
+</section>
+</div>
+{% endblock %}

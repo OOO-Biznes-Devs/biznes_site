@@ -1,0 +1,44 @@
+{% extends "crm/base.html" %}
+{% from "crm/_m.html" import csrf_field, pager, exports, period with context %}
+{% block title %}Фінанси{% endblock %}
+{% block content %}
+<div class="head"><h1>Фінанси</h1>{{ exports(request) }}</div>
+{% include "crm/_fin_tabs.html" %}
+<form class="filters" method="get">
+  {{ period(date_from, date_to) }}
+  <select name="kind"><option value="">Усі типи</option>{% for k, v in kinds.items() %}<option value="{{ k }}" {{ 'selected' if kind == k }}>{{ v }}</option>{% endfor %}</select>
+  <select name="channel"><option value="">Усі способи</option>{% for k, v in channels.items() %}<option value="{{ k }}" {{ 'selected' if channel == k }}>{{ v }}</option>{% endfor %}</select>
+  <button class="btn">Показати</button>
+</form>
+<div class="tiles">
+  {% for k, v in kinds.items() %}<div class="tile"><b>{{ by_kind[k]|money }}</b>{{ v }}</div>{% endfor %}
+</div>
+<p class="muted small">Рух за способами (надходження − повернення − виплати):
+  {% for k, v in channels.items() %}{{ v }}: <b>{{ by_channel[k]|money }}</b>{{ ' · ' if not loop.last }}{% endfor %}</p>
+<table class="t">
+  <thead><tr><th>Дата</th><th>Тип</th><th>Спосіб</th><th class="num">Сума</th><th>Замовлення</th><th>Клієнт</th><th>Коментар</th><th>Вніс</th>{% if can('finance.delete') %}<th></th>{% endif %}</tr></thead>
+  {% for p in rows %}
+  <tr><td>{{ p.paid_on|d }}</td><td>{{ p.kind_label }}</td><td>{{ p.channel_label }}</td><td class="num {{ 'neg' if p.signed_amount < 0 }}">{{ p.signed_amount|money }}</td>
+    <td>{% if p.order %}<a href="/crm/orders/{{ p.order.number }}">{{ p.order.number }}</a>{% endif %}</td>
+    <td>{% if p.customer %}<a href="/crm/customers/{{ p.customer_id }}">{{ p.customer.full_name }}</a>{% endif %}</td>
+    <td><small>{{ p.note }}</small></td><td><small>{{ p.staff.name if p.staff else '' }}</small></td>
+    {% if can('finance.delete') %}<td><details class="mini"><summary>×</summary>
+      <form method="post" action="/crm/finance/payments/{{ p.id }}/delete" class="inline">{{ csrf_field() }}
+        <input type="hidden" name="back" value="/crm/finance?{{ request.url.query }}"><input name="reason" placeholder="Причина" required><button class="btn small danger">Видалити</button></form></details></td>{% endif %}
+  </tr>
+  {% else %}<tr><td colspan="9" class="muted">Немає платежів за період</td></tr>{% endfor %}
+</table>
+{{ pager(page) }}
+{% if can('finance.edit') %}
+<details class="card"><summary>Внести платіж за номером замовлення</summary>
+  <form method="post" action="/crm/finance/payments" class="inline">{{ csrf_field() }}
+    <input name="order_number" placeholder="S-001391" required>
+    <select name="kind">{% for k, v in kinds.items() if k != 'payout' %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
+    <select name="channel">{% for k, v in channels.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
+    <input name="amount" placeholder="Сума" required><input type="date" name="paid_on" value="{{ today }}" required><input name="note" placeholder="Коментар">
+    <button class="btn">Внести</button>
+  </form>
+  <p class="muted small">Оплата, внесена тут, не змінює статус замовлення. Щоб передати замовлення на склад — підтвердіть оплату на сторінці замовлення.</p>
+</details>
+{% endif %}
+{% endblock %}

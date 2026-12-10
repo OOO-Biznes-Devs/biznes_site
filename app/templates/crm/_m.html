@@ -1,0 +1,28 @@
+{% macro csrf_field() %}<input type="hidden" name="csrf_token" value="{{ csrf }}">{% endmacro %}
+
+{% macro status(order) -%}
+<span class="badge st-{{ order.status }}">{{ order.status_label }}</span>
+{%- endmacro %}
+
+{% macro pager(page) -%}
+{% if page.pages > 1 %}
+<nav class="pager">
+  {% if page.number > 1 %}<a href="{{ page.url(page.number - 1) }}">← Назад</a>{% endif %}
+  <span>Сторінка {{ page.number }} з {{ page.pages }} · всього {{ page.total }}</span>
+  {% if page.number < page.pages %}<a href="{{ page.url(page.number + 1) }}">Далі →</a>{% endif %}
+</nav>
+{% endif %}
+{%- endmacro %}
+
+{% macro exports(request) -%}
+{% set qs = request.url.query %}
+<span class="exports">Експорт:
+  <a href="?{{ qs ~ '&' if qs }}export=xlsx">Excel</a>
+  <a href="?{{ qs ~ '&' if qs }}export=csv">CSV</a>
+</span>
+{%- endmacro %}
+
+{% macro period(date_from, date_to) -%}
+<label>З <input type="date" name="date_from" value="{{ date_from or '' }}"></label>
+<label>по <input type="date" name="date_to" value="{{ date_to or '' }}"></label>
+{%- endmacro %}

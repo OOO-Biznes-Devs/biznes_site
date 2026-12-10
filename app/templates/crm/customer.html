@@ -1,0 +1,70 @@
+{% extends "crm/base.html" %}
+{% from "crm/_m.html" import csrf_field, status with context %}
+{% block title %}{{ c.full_name }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ c.full_name }}</h1><span class="muted">{{ c.phone }}{% if c.is_partner %} · партнер {{ c.commission_percent }} %{% endif %}</span></div>
+<div class="cols">
+<section class="card">
+  <h2>Дані</h2>
+  {% if can('customers.edit') %}
+  <form method="post" class="grid2">{{ csrf_field() }}
+    <label>Ім'я <input name="first_name" value="{{ c.first_name }}"></label>
+    <label>Прізвище <input name="last_name" value="{{ c.last_name }}"></label>
+    <label class="wide">Нотатка <textarea name="note" rows="3">{{ c.note }}</textarea></label>
+    <label class="chk"><input type="checkbox" name="is_partner" value="1" {{ 'checked' if c.is_partner }}> партнер (отримує комісію)</label>
+    <label>Комісія, % <input name="commission_percent" value="{{ c.commission_percent }}" inputmode="decimal"></label>
+    <button class="btn">Зберегти</button>
+  </form>
+  {% else %}<p>{{ c.note }}</p>{% endif %}
+</section>
+<section class="card">
+  <h2>Баланс</h2>
+  <dl class="kv">
+    <dt>Оплачено (з урахуванням повернень)</dt><dd>{{ balance.paid|money }} грн</dd>
+    <dt>Відвантажено товару на</dt><dd>{{ balance.shipped_value|money }} грн</dd>
+    <dt>Баланс</dt><dd><b class="{{ 'warn-t' if balance.balance < 0 }}">{{ balance.balance|money }} грн</b> <small class="muted">{{ 'аванс / переплата' if balance.balance > 0 else ('борг' if balance.balance < 0 else '') }}</small></dd>
+  </dl>
+  {% if commission is defined %}
+  <h2>Комісія партнера</h2>
+  <dl class="kv">
+    <dt>Відвантажено клієнтам партнера</dt><dd>{{ commission.base|money }} грн</dd>
+    <dt>Нараховано</dt><dd>{{ commission.accrued|money }} грн</dd>
+    <dt>Виплачено</dt><dd>{{ commission.paid_out|money }} грн</dd>
+    <dt>До виплати</dt><dd><b>{{ commission.balance|money }} грн</b></dd>
+  </dl>
+  {% if can('finance.edit') and c.is_partner %}
+  <form method="post" action="/crm/finance/payments" class="inline">{{ csrf_field() }}
+    <input type="hidden" name="kind" value="payout"><input type="hidden" name="customer_id" value="{{ c.id }}"><input type="hidden" name="back" value="/crm/customers/{{ c.id }}">
+    <input name="amount" placeholder="Сума" value="{{ commission.balance|money if commission.balance > 0 else '' }}" required>
+    <select name="channel">{% for k, v in channels.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
+    <input type="date" name="paid_on" value="{{ today }}" required>
+    <button class="btn">Виплатити комісію</button>
+  </form>
+  {% endif %}
+  {% endif %}
+</section>
+</div>
+<section class="card">
+  <h2>Замовлення</h2>
+  <table class="t">
+    {% for o in orders %}<tr><td><a href="/crm/orders/{{ o.number }}">{{ o.number }}</a></td><td>{{ o.created_at|dt }}</td><td class="num">{{ o.items_total|money }}</td><td>{{ status(o) }}</td></tr>
+    {% else %}<tr><td class="muted">Немає</td></tr>{% endfor %}
+  </table>
+</section>
+{% if partner_orders is defined %}
+<section class="card">
+  <h2>Замовлення клієнтів партнера</h2>
+  <table class="t">
+    {% for o in partner_orders %}<tr><td><a href="/crm/orders/{{ o.number }}">{{ o.number }}</a></td><td>{{ o.full_name }}</td><td class="num">{{ o.items_total|money }}</td><td>{{ o.partner_percent }} %</td><td>{{ status(o) }}</td></tr>
+    {% else %}<tr><td class="muted">Немає</td></tr>{% endfor %}
+  </table>
+</section>
+{% endif %}
+<section class="card">
+  <h2>Платежі</h2>
+  <table class="t">
+    {% for p in payments %}<tr><td>{{ p.paid_on|d }}</td><td>{{ p.kind_label }}</td><td>{{ p.channel_label }}</td><td class="num">{{ p.signed_amount|money }}</td><td>{% if p.order %}<a href="/crm/orders/{{ p.order.number }}">{{ p.order.number }}</a>{% endif %}</td><td><small>{{ p.note }}</small></td></tr>
+    {% else %}<tr><td class="muted">Немає</td></tr>{% endfor %}
+  </table>
+</section>
+{% endblock %}

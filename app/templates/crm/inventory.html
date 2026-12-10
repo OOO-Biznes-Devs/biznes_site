@@ -1,0 +1,26 @@
+{% extends "crm/base.html" %}
+{% from "crm/_m.html" import csrf_field with context %}
+{% block title %}Інвентаризація{% endblock %}
+{% block content %}
+<h1>Інвентаризація</h1>
+{% include "crm/_stock_tabs.html" %}
+<form class="filters" method="get">
+  <input name="q" value="{{ f.q }}" placeholder="Артикул, назва">
+  <select name="category"><option value="">Усі категорії</option>{% for c in categories %}<option value="{{ c.id }}" {{ 'selected' if f.category == c.id }}>{{ c.name }}</option>{% endfor %}</select>
+  <button class="btn">Відібрати</button>
+</form>
+<form method="post" class="card">
+  {{ csrf_field() }}
+  <p class="muted small">Впишіть фактичну кількість лише для перерахованих позицій. Порожні поля не змінюються. Факт не може бути меншим за резерв.</p>
+  <table class="t">
+    <thead><tr><th>Артикул</th><th>Товар</th><th class="num">За обліком</th><th class="num">Резерв</th><th class="num">Факт</th></tr></thead>
+    {% for v in rows %}
+    <tr><td><code>{{ v.sku }}</code></td><td>{{ v.title }} <small class="muted">{{ v.options_label }}</small></td>
+      <td class="num">{{ v.stock.on_hand if v.stock else 0 }}</td><td class="num">{{ v.stock.reserved if v.stock else 0 }}</td>
+      <td class="num"><input class="qty" type="number" min="0" name="fact_{{ v.id }}"></td></tr>
+    {% endfor %}
+  </table>
+  <label>Коментар <input name="note" placeholder="Інвентаризація {{ today|d }}"></label>
+  <button class="btn primary">Провести інвентаризацію</button>
+</form>
+{% endblock %}

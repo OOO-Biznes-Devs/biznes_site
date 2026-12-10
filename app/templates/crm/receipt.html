@@ -1,0 +1,17 @@
+{% extends "crm/base.html" %}
+{% from "crm/_m.html" import csrf_field with context %}
+{% block title %}Прихід{% endblock %}
+{% block content %}
+<h1>Прихід товару</h1>
+{% include "crm/_stock_tabs.html" %}
+<form method="post" class="card">
+  {{ csrf_field() }}
+  <label>Підстава / постачальник <input name="reason" placeholder="Накладна №… від …" required></label>
+  <table class="t">
+    <thead><tr><th>Артикул</th><th class="num">Кількість</th></tr></thead>
+    {% for _ in rows %}<tr><td><input name="sku" placeholder="SKU"></td><td class="num"><input class="qty" type="number" name="qty" min="1"></td></tr>{% endfor %}
+  </table>
+  <p class="muted small">Порожні рядки ігноруються. Якщо на товар є замовлення «під замовлення», надходження одразу зарезервується під них (від найстаріших), а менеджер отримає повідомлення в боті.</p>
+  <button class="btn primary">Провести прихід</button>
+</form>
+{% endblock %}

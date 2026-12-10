@@ -1,7 +1,9 @@
 """Шаблоны и общий контекст страниц."""
 
 import hashlib
+from datetime import date, datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from fastapi import Request
 from fastapi.templating import Jinja2Templates
@@ -19,6 +21,26 @@ STATIC_DIR = BASE_DIR / "static"
 templates = Jinja2Templates(directory=BASE_DIR / "templates")
 templates.env.filters["money"] = fmt_money
 templates.env.filters["uah"] = fmt_uah
+
+_KYIV = ZoneInfo("Europe/Kyiv")
+
+
+def fmt_dt(value: datetime | None, fmt: str = "%d.%m.%Y %H:%M") -> str:
+    if value is None:
+        return ""
+    return value.astimezone(_KYIV).strftime(fmt)
+
+
+def fmt_date(value: date | datetime | None) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, datetime):
+        return fmt_dt(value, "%d.%m.%Y")
+    return value.strftime("%d.%m.%Y")
+
+
+templates.env.filters["dt"] = fmt_dt
+templates.env.filters["d"] = fmt_date
 
 
 def _static_version() -> str:

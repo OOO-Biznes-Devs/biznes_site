@@ -1,0 +1,24 @@
+{% extends "crm/base.html" %}
+{% from "crm/_m.html" import pager with context %}
+{% block title %}Товари{% endblock %}
+{% block content %}
+<div class="head"><h1>Товари</h1>{% if can('products.edit') %}<a class="btn primary" href="/crm/products/new">+ Новий товар</a>{% endif %}</div>
+<form class="filters" method="get">
+  <input name="q" value="{{ q }}" placeholder="Назва або артикул">
+  <select name="category"><option value="">Усі категорії</option>{% for c in categories %}<option value="{{ c.id }}" {{ 'selected' if cat == c.id }}>{{ c.name }}</option>{% endfor %}</select>
+  <button class="btn">Знайти</button>
+</form>
+<table class="t">
+  <thead><tr><th>Товар</th><th>Категорія</th><th>Бренд</th><th class="num">Варіантів</th><th class="num">Вільно</th><th>На сайті</th></tr></thead>
+  {% for p in rows %}
+  <tr class="{{ 'muted' if not p.is_active }}">
+    <td><a href="/crm/products/{{ p.id }}"><b>{{ p.name }}</b></a></td>
+    <td>{{ p.category.name }}</td><td>{{ p.brand.name if p.brand else '' }}</td>
+    <td class="num">{{ p.variants|length }}</td>
+    <td class="num">{{ p.variants|map(attribute='stock')|select|map(attribute='available')|sum }}</td>
+    <td>{{ 'так' if p.is_active else 'ні' }}</td>
+  </tr>
+  {% else %}<tr><td colspan="6" class="muted">Нічого не знайдено</td></tr>{% endfor %}
+</table>
+{{ pager(page) }}
+{% endblock %}

@@ -69,5 +69,9 @@ module = [
     "app.routers.pages",
     "app.services.catalog",
     "app.services.importer",
+    "app.crm.auth",
+    "app.crm.audit_view",
+    "app.crm.orders",
+    "app.crm.warehouse",
 ]
 ignore_errors = true

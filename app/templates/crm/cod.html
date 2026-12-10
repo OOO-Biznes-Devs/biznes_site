@@ -1,0 +1,19 @@
+{% extends "crm/base.html" %}
+{% from "crm/_m.html" import csrf_field with context %}
+{% block title %}Накладений платіж{% endblock %}
+{% block content %}
+<h1>Накладений платіж: очікуємо гроші</h1>
+{% include "crm/_fin_tabs.html" %}
+<p class="muted small">Відвантажені замовлення з оплатою при отриманні, за якими ще не внесено «Накладений платіж отримано» на повну суму.</p>
+<table class="t">
+  <thead><tr><th>Замовлення</th><th>Клієнт</th><th class="num">Очікується</th><th class="num">Отримано</th><th class="num">Не вистачає</th>{% if can('finance.edit') %}<th>Внести</th>{% endif %}</tr></thead>
+  {% for r in rows %}
+  <tr><td><a href="/crm/orders/{{ r.order.number }}">{{ r.order.number }}</a> <small class="muted">{{ r.order.status_label }}</small></td><td>{{ r.order.full_name }}</td>
+    <td class="num">{{ r.expected|money }}</td><td class="num">{{ r.received|money }}</td><td class="num"><b>{{ r.missing|money }}</b></td>
+    {% if can('finance.edit') %}<td><form method="post" action="/crm/finance/payments" class="inline">{{ csrf_field() }}
+      <input type="hidden" name="order_number" value="{{ r.order.number }}"><input type="hidden" name="kind" value="cod"><input type="hidden" name="channel" value="np"><input type="hidden" name="back" value="/crm/finance/cod">
+      <input name="amount" value="{{ r.missing|money }}" size="8"><input type="date" name="paid_on" value="{{ today }}"><button class="btn small">Отримано</button></form></td>{% endif %}
+  </tr>
+  {% else %}<tr><td colspan="6" class="muted">Усі накладені платежі отримано</td></tr>{% endfor %}
+</table>
+{% endblock %}

@@ -45,6 +45,12 @@ class Settings(BaseSettings):
     tg_outbox_interval_s: float = 2.0
     auto_cancel_interval_s: int = 600
 
+    # Цвет акцента CRM: mint / green / orange
+    crm_accent: str = "mint"
+
+    # REST API /api/v1 (только чтение): "имя:токен,имя2:токен2"; пусто — API выключен.
+    api_tokens: str = ""
+
     @staticmethod
     def _ids(raw: str) -> list[int]:
         return [int(x) for x in raw.replace(" ", "").split(",") if x.lstrip("-").isdigit()]
@@ -56,6 +62,16 @@ class Settings(BaseSettings):
     @property
     def warehouse_ids(self) -> list[int]:
         return self._ids(self.tg_warehouse_ids)
+
+    @property
+    def api_token_map(self) -> dict[str, str]:
+        """{токен: имя клиента API}. Токены короче 24 символов игнорируются."""
+        out = {}
+        for part in self.api_tokens.split(","):
+            name, _, token = part.strip().partition(":")
+            if name and len(token) >= 24:
+                out[token] = name
+        return out
 
 
 @lru_cache

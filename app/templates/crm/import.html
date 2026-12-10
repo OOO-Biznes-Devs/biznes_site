@@ -1,0 +1,26 @@
+{% extends "crm/base.html" %}
+{% from "crm/_m.html" import csrf_field with context %}
+{% block title %}Імпорт Excel{% endblock %}
+{% block content %}
+<h1>Імпорт каталогу та залишків з Excel</h1>
+{% include "crm/_stock_tabs.html" %}
+<div class="card">
+  <p>1. Завантажте <a href="/crm/stock/import/template">шаблон</a> і заповніть його (один рядок = один артикул).
+  2. Натисніть «Перевірити» — нічого не запишеться, ви побачите помилки. 3. Якщо все гаразд — оберіть той самий файл і натисніть «Імпортувати».</p>
+  <p class="muted small">Колонка qty — фактичний залишок: різниця проводиться рухом «Імпорт». Товари, яких немає у файлі, не змінюються.</p>
+  <form method="post" enctype="multipart/form-data" class="inline">
+    {{ csrf_field() }}
+    <input type="file" name="file" accept=".xlsx" required>
+    <button class="btn" name="apply" value="0">Перевірити</button>
+    <button class="btn primary" name="apply" value="1" data-confirm="Записати дані з файлу в каталог і склад?">Імпортувати</button>
+  </form>
+</div>
+{% if result %}
+<div class="card">
+  <h2>{{ 'Перевірка (нічого не записано)' if result.dry_run else 'Імпорт виконано' }}: {{ file_name }}</h2>
+  <p>Рядків: {{ result.rows_total }} · нових: {{ result.created }} · оновлено: {{ result.updated }} · змін залишків: {{ result.stock_changes }} · помилок: <b class="{{ 'warn-t' if result.errors }}">{{ result.errors|length }}</b></p>
+  {% if result.errors %}<ul class="errors">{% for e in result.errors %}<li>{{ e }}</li>{% endfor %}</ul>
+    {% if not result.dry_run %}<p class="warn-t">Рядки з помилками пропущено, решту записано.</p>{% endif %}{% endif %}
+</div>
+{% endif %}
+{% endblock %}

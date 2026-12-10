@@ -1,0 +1,21 @@
+{% extends "crm/base.html" %}
+{% from "crm/_m.html" import pager, exports, period with context %}
+{% block title %}Журнал дій{% endblock %}
+{% block content %}
+<div class="head"><h1>Журнал дій</h1>{{ exports(request) }}</div>
+<form class="filters" method="get">
+  <input name="action" value="{{ f.action }}" placeholder="Дія (напр. order., stock.)">
+  <input name="entity" value="{{ f.entity }}" placeholder="Об'єкт (order, stock, payment…)" size="14">
+  <input name="entity_id" value="{{ f.entity_id or '' }}" placeholder="ID" size="6">
+  {{ period(f.date_from, f.date_to) }}
+  <button class="btn">Показати</button>
+</form>
+<table class="t">
+  <thead><tr><th>Час</th><th>Хто</th><th>Дія</th><th>Об'єкт</th><th>Джерело / IP</th><th>Дані</th></tr></thead>
+  {% for e in rows %}
+  <tr><td>{{ e.created_at|dt }}</td><td>{{ actors[e.id] }}</td><td><code>{{ e.action }}</code></td><td>{{ e.entity }} {{ e.entity_id or '' }}</td>
+    <td><small>{{ e.source }} {{ e.ip or '' }}</small></td><td><small class="json">{{ e.data|tojson }}</small></td></tr>
+  {% endfor %}
+</table>
+{{ pager(page) }}
+{% endblock %}
