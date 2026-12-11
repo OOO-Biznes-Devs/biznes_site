@@ -1,0 +1,5 @@
+{
+  "functions": {
+    "api/order.js": { "includeFiles": "js/products.js" }
+  }
+}

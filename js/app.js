@@ -4,8 +4,9 @@ const CONFIG = {
   freeDeliveryFrom: 2000,
   // Оптові знижки: від N шт у кошику — знижка
   tiers: [{ qty: 4, off: 0.05 }, { qty: 8, off: 0.10 }],
-  // URL, куди надсилати замовлення POST-запитом (JSON). Порожньо — замовлення лише зберігається в браузері.
-  orderEndpoint: '',
+  // Серверна функція, що пересилає замовлення в Telegram (api/order.js).
+  // Порожньо — замовлення лише зберігається в браузері (для перегляду без сервера).
+  orderEndpoint: '/api/order',
 };
 
 /* ===== Утиліти ===== */
@@ -256,10 +257,16 @@ $('#checkoutForm').addEventListener('submit', async e => {
     subtotal: Cart.subtotal, discount: Math.round(Cart.discount), total: Math.round(Cart.total),
   };
   if (CONFIG.orderEndpoint) {
+    const btn = $('button[type=submit]', form);
+    btn.disabled = true; btn.textContent = 'Надсилаємо...';
     try {
       const r = await fetch(CONFIG.orderEndpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(order) });
-      if (!r.ok) throw new Error(r.status);
-    } catch { return toast('Не вдалося надіслати. Спробуйте ще раз або зателефонуйте нам'); }
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.error || r.status);
+      if (data.number) order.number = data.number;
+    } catch (err) {
+      return toast(typeof err.message === 'string' && /[а-яі]/i.test(err.message) ? err.message : 'Не вдалося надіслати. Спробуйте ще раз або зателефонуйте нам');
+    } finally { btn.disabled = false; btn.textContent = 'Підтвердити замовлення'; }
   }
   const orders = JSON.parse(localStorage.getItem('orders') || '[]');
   orders.push(order); localStorage.setItem('orders', JSON.stringify(orders));

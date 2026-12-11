@@ -1,0 +1,5 @@
+{
+  "name": "biznes-site",
+  "private": true,
+  "engines": { "node": ">=18" }
+}

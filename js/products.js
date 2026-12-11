@@ -102,3 +102,6 @@ const PRODUCTS = SERIES.flatMap((s, si) => s.colors.map(([en, ua, color], ci) =>
     rank: (HITS.includes(id) ? 0 : 100) + si * 10 + ci,
   };
 }));
+
+/* Доступ до каталогу з серверної функції (api/order.js) */
+if (typeof module !== 'undefined') module.exports = { PRODUCTS };
