@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}{{ category.name }} — купити філамент | {{ settings.site_name }}{% endblock %}
+{% block description %}{{ category.description or (category.name ~ ': кольори, діаметри, ціни та наявність. Доставка Новою Поштою.') }}{% endblock %}
+{% block content %}
+<nav class="crumbs small"><a href="/">Головна</a> / {{ category.name }}</nav>
+<h1>{{ category.name }}</h1>
+{% if category.description %}<p class="muted">{{ category.description }}</p>{% endif %}
+<div class="catalog">
+  <form class="filters" method="get">
+    {% if facets.brands %}<fieldset><legend>Бренд</legend>
+      {% for slug, name in facets.brands %}<label><input type="checkbox" name="brand" value="{{ slug }}"{% if slug in filters.brands %} checked{% endif %}> {{ name }}</label>{% endfor %}
+    </fieldset>{% endif %}
+    {% if facets.colors %}<fieldset><legend>Колір</legend>
+      {% for name, hex in facets.colors %}<label><input type="checkbox" name="color" value="{{ name }}"{% if name in filters.colors %} checked{% endif %}> <span class="dot" style="background:{{ hex or '#ccc' }}"></span> {{ name }}</label>{% endfor %}
+    </fieldset>{% endif %}
+    {% if facets.diameters|length > 1 %}<fieldset><legend>Діаметр</legend>
+      {% for d in facets.diameters %}<label><input type="checkbox" name="diameter" value="{{ d }}"{% if d in filters.diameters %} checked{% endif %}> {{ '%g'|format(d) }} мм</label>{% endfor %}
+    </fieldset>{% endif %}
+    {% if facets.weights|length > 1 %}<fieldset><legend>Вага котушки</legend>
+      {% for w in facets.weights %}<label><input type="checkbox" name="weight" value="{{ w }}"{% if w in filters.weights %} checked{% endif %}> {{ '%g кг'|format(w / 1000) if w >= 1000 else w ~ ' г' }}</label>{% endfor %}
+    </fieldset>{% endif %}
+    <label><input type="checkbox" name="in_stock" value="1"{% if filters.in_stock %} checked{% endif %}> Тільки в наявності</label>
+    <label>Сортування
+      <select name="sort">
+        {% for k, v in [('popular','Спочатку в наявності'),('price_asc','Дешевші'),('price_desc','Дорожчі'),('name','За назвою')] %}<option value="{{ k }}"{% if filters.sort == k %} selected{% endif %}>{{ v }}</option>{% endfor %}
+      </select>
+    </label>
+    <button class="btn">Показати</button>
+    {% if filters.active %}<a class="small" href="/catalog/{{ category.slug }}">Скинути фільтри</a>{% endif %}
+  </form>
+  <div>
+    {% if cards %}<div class="grid">{% for card in cards %}{% include "partials/card.html" %}{% endfor %}</div>
+    {% else %}<p>Нічого не знайдено. Спробуйте змінити фільтри.</p>{% endif %}
+  </div>
+</div>
+{% endblock %}

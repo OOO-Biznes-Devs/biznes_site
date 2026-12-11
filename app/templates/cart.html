@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Кошик | {{ settings.site_name }}{% endblock %}
+{% block content %}
+<h1>Кошик</h1>
+{% if not cart.lines %}
+<p>Кошик порожній. <a href="/">Перейти до каталогу</a></p>
+{% else %}
+<table class="table cart">
+  <thead><tr><th>Товар</th><th>Ціна</th><th>Кількість</th><th>Сума</th><th></th></tr></thead>
+  <tbody>
+  {% for line in cart.lines %}
+  <tr>
+    <td data-label="Товар">
+      <a href="/product/{{ line.variant.product.slug }}?sku={{ line.variant.sku }}">{{ line.variant.title }}</a>
+      <div class="small muted">{{ line.variant.sku }}{% if line.variant.options_label %} · {{ line.variant.options_label }}{% endif %}</div>
+      <div class="small stock stock--{{ line.avail.status }}">{{ line.avail.label }}{% if line.backorder_qty %} — {{ line.backorder_qty }} шт під замовлення{% endif %}</div>
+    </td>
+    <td data-label="Ціна">{{ line.price|uah }}</td>
+    <td data-label="Кількість">
+      <form method="post" action="/cart/update" class="qty-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf }}">
+        <input type="hidden" name="variant_id" value="{{ line.variant.id }}">
+        <button class="btn btn--sm" name="qty" value="{{ line.qty - 1 }}" aria-label="Менше">−</button>
+        <span class="qty-val">{{ line.qty }}</span>
+        <button class="btn btn--sm" name="qty" value="{{ line.qty + 1 }}" aria-label="Більше"{% if line.avail.status == 'in_stock' and line.qty >= line.avail.available %} disabled{% endif %}>+</button>
+      </form>
+    </td>
+    <td data-label="Сума">{{ line.total|uah }}</td>
+    <td>
+      <form method="post" action="/cart/update">
+        <input type="hidden" name="csrf_token" value="{{ csrf }}">
+        <input type="hidden" name="variant_id" value="{{ line.variant.id }}">
+        <button class="link" name="qty" value="0">Видалити</button>
+      </form>
+    </td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+<div class="cart__total">
+  <div class="price big">{{ cart.total|uah }}</div>
+  <div class="small muted">Доставка — за тарифами перевізника. З Новою Поштою у нас договірні умови.</div>
+  <a class="btn btn--primary" href="/checkout">Оформити замовлення</a>
+</div>
+{% endif %}
+{% endblock %}

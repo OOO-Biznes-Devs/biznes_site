@@ -1,0 +1,16 @@
+{% set av = card.availability %}
+<article class="card">
+  <a class="card__img" href="/product/{{ card.product.slug }}{% if card.variants|length == 1 %}?sku={{ card.variants[0].sku }}{% endif %}">
+    {% if card.image %}<img src="{{ card.image }}" alt="{{ card.product.name }}" loading="lazy" width="320" height="320">
+    {% else %}<span class="card__placeholder" style="background:{{ (card.colors[0][1] if card.colors and card.colors[0][1]) or '#ddd' }}"></span>{% endif %}
+  </a>
+  <div class="card__body">
+    {% if card.product.brand %}<div class="muted small">{{ card.product.brand.name }}</div>{% endif %}
+    <h3 class="card__title"><a href="/product/{{ card.product.slug }}">{{ card.product.name }}</a></h3>
+    {% if card.colors %}<div class="dots">{% for name, hex in card.colors[:10] %}<span class="dot" title="{{ name }}" style="background:{{ hex or '#ccc' }}"></span>{% endfor %}{% if card.colors|length > 10 %}<span class="small muted">+{{ card.colors|length - 10 }}</span>{% endif %}</div>{% endif %}
+    <div class="card__foot">
+      <span class="price">{% if card.min_price != card.max_price %}від {% endif %}{{ card.min_price|uah }}</span>
+      <span class="stock stock--{{ av.status }}">{{ av.label if av.status != 'in_stock' else 'В наявності' }}</span>
+    </div>
+  </div>
+</article>

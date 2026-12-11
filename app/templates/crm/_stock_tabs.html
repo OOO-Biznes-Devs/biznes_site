@@ -1,0 +1,9 @@
+<nav class="tabs">
+  <a href="/crm/stock" class="{{ 'on' if request.url.path == '/crm/stock' }}">Залишки</a>
+  <a href="/crm/stock/movements" class="{{ 'on' if 'movements' in request.url.path }}">Рух товару</a>
+  {% if can('stock.edit') %}
+  <a href="/crm/stock/receipt" class="{{ 'on' if 'receipt' in request.url.path }}">Прихід</a>
+  <a href="/crm/stock/inventory" class="{{ 'on' if 'inventory' in request.url.path }}">Інвентаризація</a>
+  <a href="/crm/stock/import" class="{{ 'on' if 'import' in request.url.path }}">Імпорт Excel</a>
+  {% endif %}
+</nav>

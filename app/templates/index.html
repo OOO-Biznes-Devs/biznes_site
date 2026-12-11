@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="hero">
+  <h1>Філамент для 3D-друку</h1>
+  <p>PETG, PLA, TPU та аксесуари. Актуальні залишки зі складу, відправка Новою Поштою по всій Україні.</p>
+  <div class="tiles">
+    {% for c in nav_categories %}<a class="tile" href="/catalog/{{ c.slug }}">{{ c.name }}</a>{% endfor %}
+  </div>
+</section>
+{% if cards %}
+<h2>В наявності</h2>
+<div class="grid">{% for card in cards %}{% include "partials/card.html" %}{% endfor %}</div>
+{% endif %}
+{% endblock %}

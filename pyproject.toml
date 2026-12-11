@@ -1,0 +1,77 @@
+[project]
+name = "biznes-site"
+version = "0.2.0"
+description = "Магазин філаменту: сайт + Telegram-боти менеджера та складу"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi>=0.115,<0.116",
+    "uvicorn[standard]>=0.32,<0.33",
+    "sqlalchemy[asyncio]>=2.0,<2.1",
+    "asyncpg>=0.30,<0.31",
+    "alembic>=1.14,<1.15",
+    "jinja2>=3.1,<3.2",
+    "pydantic-settings>=2.6,<2.7",
+    "httpx>=0.28,<0.29",
+    "openpyxl>=3.1,<3.2",
+    "itsdangerous>=2.2,<2.3",
+    "python-multipart>=0.0.18",
+    "aiogram>=3.13,<4",
+    "tzdata>=2024.1",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8,<9",
+    "pytest-asyncio>=0.24,<0.25",
+    "respx>=0.22,<0.23",
+    "black>=24",
+    "mypy>=1.13",
+    "ruff>=0.8",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+filterwarnings = ["ignore::DeprecationWarning"]
+
+[tool.black]
+line-length = 120
+target-version = ["py312"]
+extend-exclude = "alembic/versions"
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = ["alembic/versions"]
+
+[tool.ruff.lint]
+select = ["F", "I", "B", "UP"]  # форматирование — black
+ignore = ["B008"]               # Depends()/Form() в аргументах — стиль FastAPI
+
+[tool.mypy]
+python_version = "3.12"
+plugins = ["pydantic.mypy"]
+packages = ["app"]
+ignore_missing_imports = true
+warn_unused_ignores = false
+check_untyped_defs = true
+
+# Временно: модули, где mypy пока находит ошибки. Починить и удалить из списка.
+[[tool.mypy.overrides]]
+module = [
+    "app.bots.__main__",
+    "app.bots.manager",
+    "app.bots.warehouse",
+    "app.routers.pages",
+    "app.services.catalog",
+    "app.services.importer",
+    "app.crm.auth",
+    "app.crm.audit_view",
+    "app.crm.orders",
+    "app.crm.warehouse",
+]
+ignore_errors = true

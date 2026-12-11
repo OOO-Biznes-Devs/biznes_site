@@ -1,0 +1,47 @@
+{% extends "crm/base.html" %}
+{% from "crm/_m.html" import csrf_field with context %}
+{% block title %}{{ product.name if product else 'Новий товар' }}{% endblock %}
+{% block content %}
+{% set ro = not can('products.edit') %}
+<div class="head"><h1>{{ product.name if product else 'Новий товар' }}</h1>
+  {% if product and product.is_active %}<a href="/product/{{ product.slug }}" target="_blank" rel="noopener">на сайті ↗</a>{% endif %}</div>
+<form method="post" action="{{ '/crm/products/%d'|format(product.id) if product else '/crm/products/new' }}" class="card grid2">
+  {{ csrf_field() }}
+  <label>Назва <input name="name" value="{{ product.name if product else '' }}" required {{ 'disabled' if ro }}></label>
+  <label>Бренд <input name="brand" list="brands" value="{{ product.brand.name if product and product.brand else '' }}" {{ 'disabled' if ro }}></label>
+  <datalist id="brands">{% for b in brands %}<option value="{{ b.name }}">{% endfor %}</datalist>
+  <label>Категорія <select name="category_id" {{ 'disabled' if ro }}>{% for c in categories %}<option value="{{ c.id }}" {{ 'selected' if product and product.category_id == c.id }}>{{ c.name }}</option>{% endfor %}</select></label>
+  <label>…або нова категорія <input name="new_category" placeholder="напр. ABS" {{ 'disabled' if ro }}></label>
+  <label class="wide">Опис <textarea name="description" rows="4" {{ 'disabled' if ro }}>{{ product.description if product else '' }}</textarea></label>
+  <label class="wide">Фото (шлях або URL) <input name="image" value="{{ product.image or '' if product else '' }}" {{ 'disabled' if ro }}></label>
+  <label class="chk"><input type="checkbox" name="is_active" value="1" {{ 'checked' if not product or product.is_active }} {{ 'disabled' if ro }}> показувати на сайті</label>
+  {% if not ro %}<button class="btn primary">Зберегти</button>{% endif %}
+</form>
+
+{% if product %}
+<section class="card">
+  <h2>Варіанти (артикули)</h2>
+  <p class="muted small">Зміна ціни не впливає на вже оформлені замовлення. Залишки змінюються лише через «Склад» (прихід, списання, інвентаризація).</p>
+  {% for v in product.variants %}<form id="vf-{{ v.id }}" method="post" action="/crm/variants/{{ v.id }}">{{ csrf_field() }}</form>{% endfor %}
+  <form id="vf-new" method="post" action="/crm/products/{{ product.id }}/variants">{{ csrf_field() }}</form>
+  <table class="t variants">
+    <thead><tr><th>Артикул</th><th>Колір</th><th>HEX</th><th>Ø мм</th><th>Вага г</th><th>Ціна</th><th>Опт</th><th>Під замовл.</th><th>Акт.</th><th class="num">Залишок / резерв</th><th></th></tr></thead>
+    {% for v in product.variants %}
+    {% set fid = 'vf-%d'|format(v.id) %}
+    <tr>
+      {% include "crm/_variant_cells.html" %}
+      <td class="num">{{ v.stock.on_hand if v.stock else 0 }} / {{ v.stock.reserved if v.stock else 0 }}</td>
+      <td>{% if not ro %}<button class="btn small" form="{{ fid }}">Зберегти</button>{% endif %}</td>
+    </tr>
+    {% endfor %}
+    {% if not ro %}
+    {% set v = None %}{% set fid = 'vf-new' %}
+    <tr class="new">
+      {% include "crm/_variant_cells.html" %}
+      <td></td><td><button class="btn small primary" form="vf-new">Додати</button></td>
+    </tr>
+    {% endif %}
+  </table>
+</section>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,5 @@
+<nav class="tabs">
+  <a href="/crm/finance" class="{{ 'on' if request.url.path == '/crm/finance' }}">Платежі</a>
+  <a href="/crm/finance/cod" class="{{ 'on' if 'cod' in request.url.path }}">Накладений платіж</a>
+  <a href="/crm/finance/report" class="{{ 'on' if 'report' in request.url.path }}">Продані позиції</a>
+</nav>

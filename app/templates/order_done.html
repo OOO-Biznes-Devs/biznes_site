@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Замовлення {{ order.number }} | {{ settings.site_name }}{% endblock %}
+{% block content %}
+<div class="sheet">
+  <h1 class="sheet__title">Дякуємо! <span class="accent">{{ order.number }}</span></h1>
+  <p>Замовлення прийнято. Менеджер зв'яжеться з вами протягом 30 хвилин у робочі години.</p>
+  <pre class="summary-text">{{ summary }}</pre>
+  <dl class="kv">
+    <dt>Отримувач</dt><dd>{{ order.full_name }}, {{ order.recipient_phone }}</dd>
+    <dt>Доставка</dt><dd>{% if order.delivery_method == 'pickup' %}Самовивіз в Одесі: {{ settings.pickup_address }} ({{ settings.pickup_hours }}){% else %}{{ order.delivery_label }}: {{ order.city_name }}, {{ order.branch_name }}{% endif %}</dd>
+    <dt>Оплата</dt><dd>{{ order.payment_label }}{% if order.payment_method == 'advance' %}: аванс {{ order.prepay_amount|uah }}, при отриманні {{ order.cod_amount|uah }}{% endif %}</dd>
+  </dl>
+  <h2>Що далі</h2>
+  <ol>
+    <li>Менеджер перевірить замовлення та зв'яжеться з вами{% if order.payment_method in ('advance', 'full') %} — надішле реквізити для оплати{% endif %}.</li>
+    <li>Після підтвердження оплати замовлення передається на склад і відправляється.</li>
+  </ol>
+  <p class="small muted">Якщо оплату не підтверджено протягом {{ settings.order_unpaid_ttl_days }} днів, замовлення скасовується автоматично.</p>
+  <a class="btn" href="/">Повернутися до каталогу</a>
+</div>
+{% endblock %}

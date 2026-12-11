@@ -1,0 +1,9 @@
+<td><input form="{{ fid }}" name="sku" value="{{ v.sku if v else '' }}" size="14" required {{ 'disabled' if ro }}></td>
+<td><input form="{{ fid }}" name="color_name" value="{{ v.color_name if v else '' }}" size="10" {{ 'disabled' if ro }}></td>
+<td><input form="{{ fid }}" name="color_hex" value="{{ v.color_hex or '' if v else '' }}" size="7" placeholder="#rrggbb" {{ 'disabled' if ro }}></td>
+<td><input form="{{ fid }}" name="diameter_mm" value="{{ v.diameter_mm if v and v.diameter_mm is not none else '' }}" size="4" {{ 'disabled' if ro }}></td>
+<td><input form="{{ fid }}" name="weight_g" value="{{ v.weight_g or '' if v else '' }}" size="5" {{ 'disabled' if ro }}></td>
+<td><input form="{{ fid }}" name="price" value="{{ v.price if v else '' }}" size="7" required {{ 'disabled' if ro }}></td>
+<td><input form="{{ fid }}" name="price_wholesale" value="{{ v.price_wholesale if v and v.price_wholesale is not none else '' }}" size="7" {{ 'disabled' if ro }}></td>
+<td><input form="{{ fid }}" type="checkbox" name="allow_preorder" value="1" {{ 'checked' if v and v.allow_preorder }} {{ 'disabled' if ro }}></td>
+<td><input form="{{ fid }}" type="checkbox" name="is_active" value="1" {{ 'checked' if not v or v.is_active }} {{ 'disabled' if ro }}></td>

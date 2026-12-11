@@ -1,0 +1,15 @@
+{% extends "crm/base.html" %}
+{% from "crm/_m.html" import exports, period with context %}
+{% block title %}Продані позиції{% endblock %}
+{% block content %}
+<div class="head"><h1>Продані позиції</h1>{{ exports(request) }}</div>
+{% include "crm/_fin_tabs.html" %}
+<form class="filters" method="get">{{ period(date_from, date_to) }}<button class="btn">Показати</button></form>
+<p class="muted small">За датою документа відвантаження (повернення віднімаються в день повернення). Ціни — з замовлень.</p>
+<table class="t">
+  <thead><tr><th>Артикул</th><th>Товар</th><th class="num">Відвантажено</th><th class="num">Повернуто</th><th class="num">Продано</th><th class="num">Сума, грн</th></tr></thead>
+  {% for r in rows %}<tr><td><code>{{ r.sku }}</code></td><td>{{ r.title }}</td><td class="num">{{ r.shipped }}</td><td class="num">{{ r.returned }}</td><td class="num"><b>{{ r.net }}</b></td><td class="num">{{ r.amount|money }}</td></tr>
+  {% else %}<tr><td colspan="6" class="muted">Немає відвантажень за період</td></tr>{% endfor %}
+  <tfoot><tr><td colspan="4"><b>Разом</b></td><td class="num"><b>{{ total_qty }}</b></td><td class="num"><b>{{ total_amount|money }}</b></td></tr></tfoot>
+</table>
+{% endblock %}

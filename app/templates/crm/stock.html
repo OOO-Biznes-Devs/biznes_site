@@ -1,0 +1,49 @@
+{% extends "crm/base.html" %}
+{% from "crm/_m.html" import csrf_field, pager, exports with context %}
+{% block title %}Склад{% endblock %}
+{% block content %}
+<div class="head"><h1>Склад «Основний»</h1>{{ exports(request) }}</div>
+{% include "crm/_stock_tabs.html" %}
+<p class="muted">Усього на складі: <b>{{ total_on_hand }}</b> шт, у резерві: <b>{{ total_reserved }}</b> шт.</p>
+<form class="filters" method="get">
+  <input name="q" value="{{ f.q }}" placeholder="Артикул, назва, колір">
+  <select name="category"><option value="">Усі категорії</option>{% for c in categories %}<option value="{{ c.id }}" {{ 'selected' if f.category == c.id }}>{{ c.name }}</option>{% endfor %}</select>
+  <select name="only">
+    <option value="">Усі</option>
+    <option value="low" {{ 'selected' if f.only == 'low' }}>Вільно ≤ 2</option>
+    <option value="zero" {{ 'selected' if f.only == 'zero' }}>Немає вільного</option>
+    <option value="reserved" {{ 'selected' if f.only == 'reserved' }}>Є резерв</option>
+  </select>
+  <label class="chk"><input type="checkbox" name="inactive" value="1" {{ 'checked' if f.inactive }}> з вимкненими</label>
+  <button class="btn">Показати</button>
+</form>
+<table class="t">
+  <thead><tr><th>Артикул</th><th>Товар</th><th>Параметри</th><th class="num">Ціна</th><th class="num">Залишок</th><th class="num">Резерв</th><th class="num">Вільно</th>{% if can('stock.edit') %}<th>Списати</th>{% endif %}</tr></thead>
+  <tbody>
+  {% for v in rows %}
+    {% set st = v.stock %}
+    <tr class="{{ 'muted' if not v.is_active }}">
+      <td><code>{{ v.sku }}</code></td>
+      <td>{% if can('products.view') %}<a href="/crm/products/{{ v.product_id }}">{{ v.title }}</a>{% else %}{{ v.title }}{% endif %}{% if v.allow_preorder %} <small class="muted">під замовлення</small>{% endif %}</td>
+      <td><small>{{ v.options_label }}</small></td>
+      <td class="num">{{ v.price|money }}</td>
+      <td class="num">{{ st.on_hand if st else 0 }}</td>
+      <td class="num">{{ st.reserved if st else 0 }}</td>
+      <td class="num"><b class="{{ 'warn-t' if not st or st.available <= 0 }}">{{ st.available if st else 0 }}</b></td>
+      {% if can('stock.edit') %}<td>
+        {% if st and st.available > 0 %}
+        <details class="mini"><summary>Списати</summary>
+          <form method="post" action="/crm/stock/write-off" class="inline">{{ csrf_field() }}
+            <input type="hidden" name="sku" value="{{ v.sku }}"><input type="hidden" name="back" value="{{ request.url.path }}?{{ request.url.query }}">
+            <input class="qty" type="number" name="qty" min="1" max="{{ st.available }}" value="1">
+            <input name="reason" placeholder="Причина (брак, втрата…)" required>
+            <button class="btn small danger">OK</button>
+          </form>
+        </details>{% endif %}
+      </td>{% endif %}
+    </tr>
+  {% else %}<tr><td colspan="8" class="muted">Нічого не знайдено</td></tr>{% endfor %}
+  </tbody>
+</table>
+{{ pager(page) }}
+{% endblock %}
