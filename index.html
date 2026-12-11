@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FILAMIX — філамент для 3D-принтера</title>
+  <meta name="description" content="Філамент для 3D-принтера: PLA, PETG, ABS, TPU, Silk. Наявність на складі, доставка по Україні за 1–2 дні.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Playfair+Display:ital,wght@1,400;1,500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+  <!-- Announcement bar -->
+  <div class="topbar">
+    <span>🎁 Відправка замовлень у день оформлення до 16:00 · Знижка до <b>−10%</b> при купівлі від 4 котушок · Безкоштовна доставка від 2000 ₴</span>
+    <a href="#catalog">Перейти до каталогу →</a>
+  </div>
+
+  <!-- Header -->
+  <header class="header">
+    <div class="container header__inner">
+      <a href="#" class="logo"><span class="logo__mark">F</span>FILAMIX</a>
+      <label class="header__search">
+        <svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M10 2a8 8 0 0 1 6.32 12.9l5.39 5.39-1.42 1.42-5.39-5.39A8 8 0 1 1 10 2zm0 2a6 6 0 1 0 0 12 6 6 0 0 0 0-12z"/></svg>
+        <input id="headerSearch" type="search" placeholder="Знайти філамент...">
+      </label>
+      <nav class="header__nav">
+        <a href="#catalog">Каталог</a>
+        <a href="#benefits">Переваги</a>
+        <a href="#delivery">Доставка</a>
+        <a href="#faq">FAQ</a>
+        <a href="#contacts">Контакти</a>
+      </nav>
+      <button class="btn btn--accent header__cart" data-open-cart>
+        <svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M7 18a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm10 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM5.2 4l.6 3H21l-2 8H7.2L4.4 2H1v2h4.2z"/></svg>
+        Кошик <span class="cart-count" data-cart-count>0</span>
+      </button>
+      <button class="burger" aria-label="Меню" id="burger"><span></span><span></span><span></span></button>
+    </div>
+  </header>
+
+  <!-- Hero -->
+  <section class="hero">
+    <div class="hero__bg-word" aria-hidden="true">FILAMIX</div>
+    <div class="hero__glow hero__glow--1"></div>
+    <div class="hero__glow hero__glow--2"></div>
+    <div class="container hero__content">
+      <div class="pill"><span class="dot"></span> Філамент у наявності на складі в Україні</div>
+      <h1 class="hero__title">
+        Філамент FILAMIX<br>
+        <em>для 3D-принтера.</em><br>
+        Без <em>компромісів</em>
+      </h1>
+      <p class="hero__text">
+        Найбільший вибір пластику для 3D-друку — понад <b data-total-products>0</b> позицій на складі.
+        Прямий імпорт, без зайвих посередників. Доставка по всій Україні за 1–2 дні.
+      </p>
+      <div class="hero__actions">
+        <a href="#catalog" class="btn btn--accent btn--lg">Перейти до каталогу →</a>
+        <a href="#contacts" class="btn btn--ghost btn--lg">Контакти</a>
+      </div>
+      <div class="hero__stats">
+        <div><b data-total-products>0</b><span>позицій</span></div>
+        <div><b>1–2 дні</b><span>доставка</span></div>
+        <div><b>−10%</b><span>від 8 котушок</span></div>
+        <div><b>14 днів</b><span>на повернення</span></div>
+      </div>
+      <a href="#catalog" class="hero__scroll" aria-label="Гортати вниз"><span></span></a>
+    </div>
+  </section>
+
+  <!-- Catalog -->
+  <section class="catalog" id="catalog">
+    <div class="container">
+      <div class="section-head">
+        <div>
+          <div class="eyebrow">— каталог</div>
+          <h2 class="section-title">Обери свій <em>філамент</em></h2>
+        </div>
+        <div class="section-head__meta mono">Знайдено: <b id="foundCount">0</b></div>
+      </div>
+
+      <div class="catalog__layout">
+        <!-- Sidebar -->
+        <aside class="sidebar" id="sidebar">
+          <div class="sidebar__label mono">Фільтр</div>
+          <label class="sidebar__search">
+            <svg viewBox="0 0 24 24" width="14" height="14"><path fill="currentColor" d="M10 2a8 8 0 0 1 6.32 12.9l5.39 5.39-1.42 1.42-5.39-5.39A8 8 0 1 1 10 2zm0 2a6 6 0 1 0 0 12 6 6 0 0 0 0-12z"/></svg>
+            <input id="catalogSearch" type="search" placeholder="Пошук: PLA, Silk, Чорний...">
+          </label>
+          <ul class="cat-list" id="catList"></ul>
+          <div class="sidebar__label mono">Сортування</div>
+          <select id="sortSelect" class="select">
+            <option value="popular">За популярністю</option>
+            <option value="price-asc">Спочатку дешевші</option>
+            <option value="price-desc">Спочатку дорожчі</option>
+            <option value="name">За назвою</option>
+          </select>
+          <label class="check"><input type="checkbox" id="onlySale"> Тільки зі знижкою</label>
+        </aside>
+
+        <div class="catalog__main">
+          <!-- Bulk discount notice -->
+          <div class="notice">
+            <span class="notice__icon">%</span>
+            <div><b>Оптові знижки</b> діють автоматично в кошику:</div>
+            <div class="notice__tiers mono">від 4 шт — <b>−5%</b> · від 8 шт — <b>−10%</b></div>
+            <div class="notice__hint">Можна змішувати будь-які позиції та кольори</div>
+          </div>
+
+          <!-- Hits carousel -->
+          <div class="hits">
+            <div class="hits__head">
+              <span class="mono eyebrow">🔥 Хіти продажу</span>
+              <span class="muted small">Найпопулярніші позиції цього тижня</span>
+            </div>
+            <div class="hits__track" id="hitsTrack"></div>
+            <div class="scroller">
+              <button class="scroller__btn" data-scroll="hitsTrack" data-dir="-1">‹</button>
+              <div class="scroller__bar"><span id="hitsThumb"></span></div>
+              <button class="scroller__btn" data-scroll="hitsTrack" data-dir="1">›</button>
+            </div>
+          </div>
+
+          <div id="productGroups"></div>
+          <div class="empty" id="emptyState" hidden>
+            <div class="empty__icon">∅</div>
+            <p>Нічого не знайдено. Спробуйте змінити запит або категорію.</p>
+            <button class="btn btn--ghost" id="resetFilters">Скинути фільтри</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Benefits -->
+  <section class="benefits" id="benefits">
+    <div class="container">
+      <div class="section-head">
+        <div>
+          <div class="eyebrow">— чому ми</div>
+          <h2 class="section-title">Друкуй <em>спокійно</em></h2>
+        </div>
+      </div>
+      <div class="benefits__grid">
+        <div class="benefit"><div class="benefit__num mono">01</div><h3>Оригінальна продукція</h3><p>Прямі поставки від виробника, усі котушки у заводській вакуумній упаковці з вологопоглиначем.</p></div>
+        <div class="benefit"><div class="benefit__num mono">02</div><h3>Стабільний діаметр</h3><p>Допуск ±0.02 мм, рівне намотування без перехльостів — друк без засмічень сопла.</p></div>
+        <div class="benefit"><div class="benefit__num mono">03</div><h3>Відправка в день замовлення</h3><p>Замовлення до 16:00 відправляємо того ж дня Новою Поштою або Укрпоштою.</p></div>
+        <div class="benefit"><div class="benefit__num mono">04</div><h3>Консультація з друку</h3><p>Допоможемо підібрати матеріал і налаштування температури під ваш принтер.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Delivery -->
+  <section class="delivery" id="delivery">
+    <div class="container delivery__grid">
+      <div>
+        <div class="eyebrow">— доставка та оплата</div>
+        <h2 class="section-title">Швидко по <em>всій Україні</em></h2>
+        <p class="muted">Ми працюємо з усіма регіонами України. Трек-номер надсилаємо у Viber/Telegram одразу після відправки.</p>
+      </div>
+      <div class="delivery__cards">
+        <div class="dcard"><h4>Нова Пошта</h4><p>Відділення, поштомат або курʼєр. 1–2 дні. Безкоштовно від 2000 ₴.</p></div>
+        <div class="dcard"><h4>Укрпошта</h4><p>Економна доставка 2–4 дні за тарифами перевізника.</p></div>
+        <div class="dcard"><h4>Оплата</h4><p>Накладений платіж, оплата на рахунок ФОП, картка Visa / Mastercard.</p></div>
+        <div class="dcard"><h4>Повернення</h4><p>14 днів на обмін або повернення неспакованого товару.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FAQ -->
+  <section class="faq" id="faq">
+    <div class="container">
+      <div class="section-head"><div><div class="eyebrow">— питання</div><h2 class="section-title">Часті <em>питання</em></h2></div></div>
+      <div class="faq__list">
+        <details><summary>Який пластик обрати новачку?</summary><p>PLA або PLA+ — найпростіші у друці: не потребують закритої камери, мало дають усадки і не мають різкого запаху. Температура сопла 200–220 °C.</p></details>
+        <details><summary>Чим PETG відрізняється від PLA?</summary><p>PETG міцніший, термостійкіший (до ~75 °C) і менш крихкий. Підходить для функціональних деталей. Друкується при 230–250 °C.</p></details>
+        <details><summary>Як зберігати філамент?</summary><p>У сухому місці, в герметичному пакеті з силікагелем. Якщо пластик набрав вологу — просушіть його в сушарці 4–6 годин.</p></details>
+        <details><summary>Як працюють оптові знижки?</summary><p>Знижка рахується від загальної кількості котушок у кошику: від 4 шт — 5%, від 8 шт — 10%. Позиції та кольори можна поєднувати.</p></details>
+      </div>
+    </div>
+  </section>
+
+  <!-- Footer -->
+  <footer class="footer" id="contacts">
+    <div class="container footer__grid">
+      <div>
+        <a href="#" class="logo"><span class="logo__mark">F</span>FILAMIX</a>
+        <p class="muted small">Філамент і витратні матеріали для 3D-друку. Офіційна продукція, склад в Україні.</p>
+      </div>
+      <div>
+        <h5>Каталог</h5>
+        <ul id="footerCats"></ul>
+      </div>
+      <div>
+        <h5>Покупцям</h5>
+        <ul>
+          <li><a href="#delivery">Доставка і оплата</a></li>
+          <li><a href="#delivery">Обмін та повернення</a></li>
+          <li><a href="#faq">Питання та відповіді</a></li>
+        </ul>
+      </div>
+      <div>
+        <h5>Контакти</h5>
+        <ul>
+          <li><a href="tel:+380000000000">+38 (000) 000-00-00</a></li>
+          <li><a href="mailto:info@example.com">info@example.com</a></li>
+          <li class="muted">Пн–Пт 9:00–18:00, Сб 10:00–15:00</li>
+          <li class="muted">м. Київ</li>
+        </ul>
+      </div>
+    </div>
+    <div class="container footer__bottom muted small">
+      <span>© <span id="year"></span> FILAMIX. Усі права захищені.</span>
+      <span>Ціни вказано у гривнях з урахуванням ПДВ</span>
+    </div>
+  </footer>
+
+  <!-- Floating cart widget -->
+  <button class="float-cart" data-open-cart hidden>
+    <span class="float-cart__icon">🛒<span data-cart-count>0</span></span>
+    <b data-cart-total>0 ₴</b>
+    <small class="muted" data-cart-hint></small>
+    <span class="btn btn--accent btn--sm">До кошика →</span>
+  </button>
+
+  <!-- Cart drawer -->
+  <div class="overlay" id="overlay"></div>
+  <aside class="drawer" id="cartDrawer" aria-label="Кошик">
+    <div class="drawer__head">
+      <h3>Ваш <em>кошик</em></h3>
+      <button class="icon-btn" data-close-cart aria-label="Закрити">✕</button>
+    </div>
+    <div class="drawer__body">
+      <div class="progress" id="progress"></div>
+      <div id="cartItems"></div>
+      <div id="cartUpsell"></div>
+      <div class="drawer__recs">
+        <div class="drawer__recs-head"><b>Додай до замовлення</b><span class="muted small">популярне</span></div>
+        <div class="recs__track" id="recsTrack"></div>
+      </div>
+    </div>
+    <div class="drawer__foot">
+      <div class="drawer__sum">
+        <span>Разом</span>
+        <div><s class="muted" id="cartOld"></s> <b id="cartTotal">0 ₴</b></div>
+      </div>
+      <p class="muted small" id="cartNote">Доставка за тарифами перевізника</p>
+      <button class="btn btn--accent btn--block btn--lg" id="checkoutBtn">Оформити замовлення →</button>
+    </div>
+  </aside>
+
+  <!-- Checkout modal -->
+  <div class="modal" id="checkoutModal" hidden>
+    <div class="modal__box">
+      <button class="icon-btn modal__close" data-close-modal aria-label="Закрити">✕</button>
+      <h3>Оформлення <em>замовлення</em></h3>
+      <form id="checkoutForm" novalidate>
+        <div class="form-grid">
+          <label>Імʼя та прізвище*<input name="name" required autocomplete="name"></label>
+          <label>Телефон*<input name="phone" type="tel" required placeholder="+380" autocomplete="tel"></label>
+          <label>Місто*<input name="city" required autocomplete="address-level2"></label>
+          <label>Відділення / поштомат НП*<input name="branch" required placeholder="№ 1"></label>
+          <label class="span-2">Оплата
+            <select name="payment" class="select">
+              <option>Накладений платіж</option>
+              <option>Оплата на рахунок (реквізити надішле менеджер)</option>
+            </select>
+          </label>
+          <label class="span-2">Коментар<textarea name="comment" rows="2"></textarea></label>
+        </div>
+        <div class="checkout__summary" id="checkoutSummary"></div>
+        <button type="submit" class="btn btn--accent btn--block btn--lg">Підтвердити замовлення</button>
+        <p class="muted small center">Менеджер звʼяжеться з вами для підтвердження</p>
+      </form>
+      <div class="success" id="checkoutSuccess" hidden>
+        <div class="success__icon">✓</div>
+        <h3>Дякуємо за <em>замовлення!</em></h3>
+        <p>Номер замовлення: <b id="orderNumber"></b>. Ми звʼяжемося з вами найближчим часом.</p>
+        <button class="btn btn--accent" data-close-modal>Продовжити покупки</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Cookie banner -->
+  <div class="cookie" id="cookie" hidden>
+    <p>Ми використовуємо cookies, щоб сайт працював коректно та зберігав ваш кошик.</p>
+    <div><button class="btn btn--accent btn--sm" id="cookieOk">Прийняти</button><button class="btn btn--ghost btn--sm" id="cookieNo">Відхилити</button></div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script src="js/products.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
