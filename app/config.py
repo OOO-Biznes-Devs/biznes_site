@@ -45,6 +45,10 @@ class Settings(BaseSettings):
     tg_outbox_interval_s: float = 2.0
     auto_cancel_interval_s: int = 600
 
+    # Файлы наклеек ТТН (не публичная папка; общая для web и bots)
+    labels_dir: str = "data/labels"
+    label_max_bytes: int = 5 * 1024 * 1024
+
     # Цвет акцента CRM: mint / green / orange
     crm_accent: str = "mint"
 

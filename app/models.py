@@ -283,6 +283,11 @@ class Order(TimestampMixin, Base):
     internal_note: Mapped[str] = mapped_column(Text, default="", server_default="")
     partner_id: Mapped[int | None] = mapped_column(ForeignKey("customer.id"), index=True)
     partner_percent: Mapped[Decimal] = mapped_column(Numeric(5, 2), default=Decimal("0"), server_default="0")
+    # ТТН и файл наклейки: вносит менеджер после подтверждения оплаты, получает кладовщик
+    ttn: Mapped[str] = mapped_column(String(32), default="", server_default="")
+    label_path: Mapped[str | None] = mapped_column(String(300))  # имя файла в LABELS_DIR
+    label_name: Mapped[str | None] = mapped_column(String(200))  # исходное имя файла
+    ttn_added_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     items: Mapped[list[OrderItem]] = relationship(back_populates="order", order_by="OrderItem.id", lazy="selectin")
     # selectin, а не joined: FOR UPDATE несовместим с outer join

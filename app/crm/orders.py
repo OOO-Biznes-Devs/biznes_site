@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import FileResponse
 from sqlalchemy import Select, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import get_settings
 from app.crm.audit_view import actor_labels
 from app.crm.deps import (
     Page,
@@ -37,9 +39,10 @@ from app.models import (
     Staff,
     Stock,
 )
-from app.services import finance, order_edit, stock, workflow
+from app.services import finance, labels, order_edit, stock, workflow
 from app.services.audit import audit
 from app.services.finance import day_bounds
+from app.services.security import check_csrf
 from app.services.staff import can
 from app.services.utils import InvalidPhone, normalize_phone
 from app.web import flash
@@ -372,3 +375,42 @@ async def shipment_ttn(
     await session.commit()
     flash(request, "ТТН збережено", "ok")
     return back(url)
+
+
+@router.post("/orders/{number}/label")
+async def order_label(
+    number: str, request: Request, staff: Staff = Depends(require("orders.edit")),
+    session: AsyncSession = Depends(get_session),
+):  # fmt: skip
+    """ТТН и файл наклейки после оплаты → кладовщику в бот вместе со списком «що пакувати»."""
+    form = await request.form()
+    check_csrf(request, form.get("csrf_token"))
+    order = await _order(session, number)
+    upload = form.get("file")
+    body, name = None, ""
+    if upload is not None and not isinstance(upload, str) and upload.filename:
+        body = await upload.read(get_settings().label_max_bytes + 1)
+        name = upload.filename
+    return await act(
+        request, _url(order),
+        labels.set_label(session, order.id, str(form.get("ttn") or ""), actor_of(staff), body=body, file_name=name),
+        "ТТН і наліпку збережено — кладовщик отримає їх у боті",
+    )  # fmt: skip
+
+
+@router.get("/orders/{number}/label")
+async def order_label_file(
+    number: str, staff: Staff = Depends(require("orders.view")), session: AsyncSession = Depends(get_session)
+):
+    order = await _order(session, number)
+    path = labels.label_file(order)
+    if path is None:
+        raise HTTPException(status_code=404, detail="Файл наліпки не знайдено")
+    ext = path.suffix.lstrip(".")
+    return FileResponse(
+        path,
+        media_type=labels.CONTENT_TYPES.get(ext, "application/octet-stream"),
+        filename=labels.download_name(order),
+        content_disposition_type="inline",
+        headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"},
+    )

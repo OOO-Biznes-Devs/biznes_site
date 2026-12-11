@@ -7,11 +7,13 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
 
 from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError
+from aiogram.types import FSInputFile
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bots.cards import BotName, keyboard, order_text
 from app.models import Notification, Order, TgMessage
+from app.services.labels import download_name, label_file, packing_text
 
 log = logging.getLogger("bots.outbox")
 
@@ -24,6 +26,26 @@ class Messenger(Protocol):
     async def send_message(self, chat_id: int, text: str, **kwargs: Any) -> Any: ...
 
     async def edit_message_text(self, text: str, chat_id: int, message_id: int, **kwargs: Any) -> Any: ...
+
+    async def send_document(self, chat_id: int, document: Any, **kwargs: Any) -> Any: ...
+
+
+CAPTION_LIMIT = 1024
+
+
+async def send_label(bot: Messenger, chat_id: int, order: Order, updated: bool) -> None:
+    """Кладовщику: файл наклейки с подписью «Наліпка S-… · ТТН …» и список «що пакувати»."""
+    text = packing_text(order, updated)
+    path = label_file(order)
+    if path is None:
+        await bot.send_message(chat_id, text + "\n\n⚠️ Файл наліпки ще не додано.")
+        return
+    doc = FSInputFile(path, filename=download_name(order))
+    if len(text) <= CAPTION_LIMIT:
+        await bot.send_document(chat_id, doc, caption=text)
+    else:  # длинный заказ: подпись короткая, список — отдельным сообщением
+        await bot.send_document(chat_id, doc, caption=text.split("\n", 1)[0])
+        await bot.send_message(chat_id, text)
 
 
 async def send_card(
@@ -53,7 +75,7 @@ async def refresh_cards(session: AsyncSession, bot: Messenger, bot_name: BotName
 
 async def _handle(session: AsyncSession, n: Notification, bot: Messenger, chat_ids: list[int]) -> None:
     order = await session.get(Order, n.order_id) if n.order_id else None
-    if n.kind in ("order_card", "refresh") and order is None:
+    if n.kind in ("order_card", "refresh", "label") and order is None:
         return  # заказ удалён — нечего слать
     if n.kind == "refresh":
         assert order is not None
@@ -67,6 +89,9 @@ async def _handle(session: AsyncSession, n: Notification, bot: Messenger, chat_i
             if n.kind == "order_card":
                 assert order is not None
                 await send_card(session, bot, n.bot, chat_id, order, n.payload.get("header", ""))  # type: ignore[arg-type]
+            elif n.kind == "label":
+                assert order is not None
+                await send_label(bot, chat_id, order, bool(n.payload.get("updated")))
             elif n.kind == "text":
                 await bot.send_message(chat_id, n.payload.get("text", ""))
             else:

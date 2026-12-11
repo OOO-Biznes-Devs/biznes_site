@@ -24,7 +24,7 @@ services:
       db:
         condition: service_healthy
     volumes:
-      - ./data:/srv/app/data          # Excel-файлы для импорта
+      - ./data:/srv/app/data          # Excel для импорта, наклейки ТТН (data/labels)
     expose:
       - "8000"
     logging:
@@ -39,6 +39,8 @@ services:
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-shop}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-shop}
       RUN_MIGRATIONS: "0"            # миграции применяет web
     command: ["python", "-m", "app.bots"]
+    volumes:
+      - ./data:/srv/app/data          # наклейки ТТН (data/labels) — общие с web
     healthcheck:
       disable: true
     depends_on:

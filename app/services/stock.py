@@ -364,7 +364,7 @@ async def ship(
             order_id=order.id,
             kind="shipment",
             seq=await _next_seq(session, order.id, "shipment"),
-            ttn=ttn.strip(),
+            ttn=ttn.strip() or order.ttn,
             comment=comment.strip(),
             restock=False,
             staff_id=actor.id if actor.type == "user" else None,

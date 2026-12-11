@@ -12,6 +12,6 @@ BotName = Literal["manager", "warehouse"]
 def enqueue(session: AsyncSession, bot: BotName, kind: str, order_id: int | None = None, **payload: Any) -> None:
     """Добавить сообщение в очередь в текущей транзакции.
 
-    kind: order_card (payload.header), refresh, text (payload.text).
+    kind: order_card (payload.header), refresh, text (payload.text), label (payload.updated) — наклейка кладовщику.
     """
     session.add(Notification(bot=bot, kind=kind, order_id=order_id, payload=payload, status="pending"))

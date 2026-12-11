@@ -95,6 +95,6 @@ async def test_keyboards_by_status(session, catalog):
     assert buttons(keyboard(order, "manager", "cancel_confirm")) == ["cancel_yes", "back"]
     assert keyboard(order, "warehouse") is None  # не оплачен — складу нечего делать
     o = await workflow.confirm_payment(session, order.id, 111)
-    assert keyboard(o, "manager") is None  # после оплаты отменить нельзя
+    assert buttons(keyboard(o, "manager")) == ["ttn"]  # после оплаты отменить нельзя — только ТТН
     assert buttons(keyboard(o, "warehouse", "missing")) == ["miss_item", "back"]
     assert "Автоскасування" not in order_text(o, "manager")

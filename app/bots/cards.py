@@ -84,6 +84,8 @@ def order_text(order: Order, bot: BotName, header: str = "") -> str:
         lines.append(f"⏳ Автоскасування {_dt(order.auto_cancel_at)}, якщо оплату не підтверджено")
     if order.payment_confirmed_at:
         lines.append(f"✅ Оплату підтверджено {_dt(order.payment_confirmed_at)}")
+    if order.ttn or order.label_path:
+        lines.append(f"🏷 ТТН {escape(order.ttn) or '—'}" + (" · наліпка є" if order.label_path else " · наліпки немає"))
     if order.assembled_at:
         lines.append(f"📦 Зібрано {_dt(order.assembled_at)}")
     if order.status == "cancelled" and order.cancelled_at:
@@ -109,6 +111,9 @@ def manager_keyboard(order: Order, mode: str = "default") -> InlineKeyboardMarku
         ]
     elif order.status == "confirmed":
         rows = [[_btn("💳 Оплату отримано", "pay", order)], [_btn("❌ Скасувати", "cancel", order)]]
+    elif order.status == "paid":
+        label = "🏷 Замінити ТТН / наліпку" if order.ttn or order.label_path else "🏷 Додати ТТН і наліпку"
+        rows = [[_btn(label, "ttn", order)]]
     else:
         return None
     return InlineKeyboardMarkup(inline_keyboard=rows)

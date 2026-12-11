@@ -91,6 +91,26 @@
 </section>
 </div>
 
+{% if order.status in ('paid', 'shipped') %}
+<section class="card">
+  <h2>ТТН і наліпка</h2>
+  <dl class="kv">
+    <dt>ТТН</dt><dd>{{ order.ttn or '—' }}</dd>
+    <dt>Наліпка</dt><dd>{% if order.label_path %}<a href="/crm/orders/{{ order.number }}/label" target="_blank" rel="noopener">{{ order.label_name or 'файл' }}</a>{% else %}—{% endif %}
+      {% if order.ttn_added_at %}<small class="muted">· {{ order.ttn_added_at|dt }}</small>{% endif %}</dd>
+  </dl>
+  {% if order.status == 'paid' and can('orders.edit') %}
+  <form method="post" action="/crm/orders/{{ order.number }}/label" enctype="multipart/form-data" class="inline">
+    {{ csrf_field() }}
+    <input name="ttn" value="{{ order.ttn }}" placeholder="ТТН (14 цифр)" inputmode="numeric">
+    <input type="file" name="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg">
+    <button class="btn primary">{{ 'Оновити й надіслати на склад' if order.ttn or order.label_path else 'Зберегти й надіслати на склад' }}</button>
+  </form>
+  <p class="muted small">Кладовщик отримає в боті файл з підписом «Наліпка {{ order.number }} · ТТН …» і список, що пакувати. PDF, PNG або JPG до 5 МБ.</p>
+  {% endif %}
+</section>
+{% endif %}
+
 <section class="card">
   <h2>Склад замовлення</h2>
   <form method="post" action="/crm/orders/{{ order.number }}/{{ 'ship' if shippable else 'items' }}" id="items-form">
@@ -126,7 +146,7 @@
   </table>
   {% if shippable and can('orders.ship') %}
     <div class="inline">
-      <input name="ttn" placeholder="ТТН (можна пізніше)" inputmode="numeric">
+      <input name="ttn" value="{{ order.ttn }}" placeholder="ТТН (можна пізніше)" inputmode="numeric">
       <input name="comment" placeholder="Коментар">
       <button class="btn primary">Провести відвантаження</button>
     </div>
